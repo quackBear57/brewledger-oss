@@ -2,6 +2,11 @@
 FROM node:20-alpine AS console-builder
 WORKDIR /app/platforms/console
 
+# Install Chromium for the prerender step on Alpine
+RUN apk add --no-cache chromium
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+
 # Optional: pass at build time if API origin differs from console origin
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
