@@ -118,11 +118,16 @@
                 {{ row.locationName || '—' }}
               </td>
               <td class="text-right">
-                <div v-if="row.hasBatch" class="flex justify-end gap-2">
-                  <router-link :to="`/batches/${row.batchId}`" class="btn btn-secondary btn-sm">Open batch</router-link>
-                  <router-link :to="`/batches/${row.batchId}`" class="btn btn-primary btn-sm">Set volume</router-link>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <template v-if="row.hasBatch">
+                    <router-link :to="`/batches/${row.batchId}`" class="btn btn-secondary btn-sm">Open batch</router-link>
+                    <router-link :to="`/batches/${row.batchId}`" class="btn btn-primary btn-sm">Set volume</router-link>
+                  </template>
+                  <span v-else class="text-xs text-neutral-500 dark:text-stone-400">No batch assigned</span>
+                  <button type="button" class="btn btn-secondary btn-sm" @click="openModal(allVessels.find((v) => v.id === row.vesselId))">
+                    Edit
+                  </button>
                 </div>
-                <div v-else class="text-xs text-neutral-500 dark:text-stone-400 text-right">No batch assigned</div>
               </td>
             </tr>
           </tbody>
@@ -150,6 +155,10 @@
               <option value="SERVING">Serving Tank</option>
               <option value="OTHER">Other</option>
             </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 dark:text-stone-300 mb-1">Capacity</label>
+            <input v-model.number="form.capacity" type="number" min="0" step="any" class="input w-full" placeholder="Optional">
           </div>
           <div>
             <template v-if="form.id && form.location_id">
@@ -191,7 +200,7 @@ const allVessels = ref([]);
 const locations = ref([]);
 const showModal = ref(false);
 const saving = ref(false);
-const form = ref({ id: null, name: '', type: 'FERMENTER', location_id: null });
+const form = ref({ id: null, name: '', type: 'FERMENTER', capacity: null, location_id: null });
 
 const VESSEL_TYPE_ORDER = ['FERMENTER', 'UNITANK', 'BRITE', 'SERVING', 'BARREL', 'OTHER'];
 
@@ -348,9 +357,15 @@ const vesselCards = computed(() => {
 
 const openModal = (vessel = null) => {
   if (vessel) {
-    form.value = { id: vessel.id, name: vessel.name || '', type: vessel.type || 'FERMENTER', location_id: vessel.location_id || null };
+    form.value = {
+      id: vessel.id,
+      name: vessel.name || '',
+      type: vessel.type || 'FERMENTER',
+      capacity: vessel.capacity ?? null,
+      location_id: vessel.location_id || null
+    };
   } else {
-    form.value = { id: null, name: '', type: 'FERMENTER', location_id: null };
+    form.value = { id: null, name: '', type: 'FERMENTER', capacity: null, location_id: null };
   }
   showModal.value = true;
 };
@@ -367,6 +382,7 @@ const saveVessel = async () => {
       const payload = {
         name: form.value.name,
         type: form.value.type,
+        capacity: form.value.capacity === '' || form.value.capacity == null ? null : Number(form.value.capacity),
         location_id: form.value.location_id ?? null
       };
       await VesselRepository.update(form.value.id, payload);
@@ -380,6 +396,7 @@ const saveVessel = async () => {
       await VesselRepository.create({
         name: form.value.name,
         type: form.value.type,
+        capacity: form.value.capacity === '' || form.value.capacity == null ? null : Number(form.value.capacity),
         location_id: newLocation.id
       });
     }
