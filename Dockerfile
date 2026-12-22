@@ -8,8 +8,8 @@ ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 # Optional: pass at build time if API origin differs from console origin
-ARG VITE_API_BASE_URL
-ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+# ARG VITE_API_BASE_URL
+# ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 COPY platforms/console/package*.json ./
 RUN npm ci
