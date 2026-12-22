@@ -5,6 +5,7 @@ import prerender from 'vite-plugin-prerender-esm-fix'
 
 // Backend server URL for proxy (must match server PORT, default 443)
 const BACKEND_URL = process.env.VITE_PROXY_TARGET || 'http://localhost:3000'
+const CHROME_EXECUTABLE_PATH = process.env.PUPPETEER_EXECUTABLE_PATH
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -18,7 +19,7 @@ export default defineConfig({
         renderAfterTime: 10000,
         headless: true,
         args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
-		executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+		...(CHROME_EXECUTABLE_PATH ? { executablePath: CHROME_EXECUTABLE_PATH } : {}),
       }),
     }),
   ],
