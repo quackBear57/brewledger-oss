@@ -95,6 +95,11 @@
             </select>
           </div>
 
+          <div class="mb-3">
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Capacity</label>
+            <input v-model.number="form.capacity" type="number" min="0" step="any" class="w-full border border-gray-300 dark:border-gray-500 rounded-md p-2 focus:ring-1 focus:ring-blue-500 dark:bg-gray-700 dark:text-white text-sm" placeholder="Optional">
+          </div>
+
           <div class="mb-4">
             <template v-if="form.id && form.location_id">
               <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Location</label>
@@ -134,7 +139,7 @@ const locations = ref([]);
 const vesselCards = ref([]);
 const loading = ref(true);
 const showModal = ref(false);
-const form = ref({ id: null, name: '', type: 'FERMENTER', location_id: null });
+const form = ref({ id: null, name: '', type: 'FERMENTER', capacity: null, location_id: null });
 const vesselFilter = ref('all');
 
 const vesselFilterOptions = [
@@ -284,9 +289,15 @@ const loadVessels = async () => {
 
 const openModal = (vessel = null) => {
   if (vessel) {
-    form.value = { id: vessel.id, name: vessel.name || '', type: vessel.type || 'FERMENTER', location_id: vessel.location_id || null };
+    form.value = {
+      id: vessel.id,
+      name: vessel.name || '',
+      type: vessel.type || 'FERMENTER',
+      capacity: vessel.capacity ?? null,
+      location_id: vessel.location_id || null
+    };
   } else {
-    form.value = { id: null, name: '', type: 'FERMENTER', location_id: null };
+    form.value = { id: null, name: '', type: 'FERMENTER', capacity: null, location_id: null };
   }
   showModal.value = true;
 };
@@ -301,6 +312,7 @@ const saveVessel = async () => {
       const payload = {
         name: form.value.name,
         type: form.value.type,
+        capacity: form.value.capacity === '' || form.value.capacity == null ? null : Number(form.value.capacity),
         location_id: form.value.location_id ?? null
       };
       await VesselRepository.update(form.value.id, payload);
@@ -314,6 +326,7 @@ const saveVessel = async () => {
       await VesselRepository.create({
         name: form.value.name,
         type: form.value.type,
+        capacity: form.value.capacity === '' || form.value.capacity == null ? null : Number(form.value.capacity),
         location_id: newLocation.id
       });
     }
