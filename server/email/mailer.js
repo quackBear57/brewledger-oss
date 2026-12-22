@@ -1,9 +1,44 @@
+const nodemailer = require('nodemailer');
+
+const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM_EMAIL } = process.env;
+const port = Number(SMTP_PORT);
+const transporter = SMTP_HOST && SMTP_USER && SMTP_PASSWORD && SMTP_FROM_EMAIL
+  ? nodemailer.createTransport({
+      host: SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: { user: SMTP_USER, pass: SMTP_PASSWORD }
+    })
+  : null;
+
+async function sendEmail({ to, subject, text, html }) {
+  if (!transporter) {
+    console.warn('[mailer] SMTP not configured; email not sent');
+    return;
+  }
+
+  try {
+    await transporter.sendMail({
+      from: SMTP_FROM_EMAIL,
+      to,
+      subject,
+      text,
+      html
+    });
+  } catch (err) {
+    console.error('[mailer] email failed:', err.message);
+  }
+}
+
+module.exports = { sendEmail };
+
 /**
  * SES mailer: send transactional email via AWS SDK v3.
  * Env: AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_FROM_EMAIL.
  * Failures are logged; they do not throw (auth flows must not block on email).
  */
 
+/**
 const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
 
 const region = process.env.AWS_SES_REGION;
@@ -20,11 +55,14 @@ if (region && accessKeyId && secretAccessKey && fromEmail) {
 } else if (process.env.NODE_ENV !== 'test') {
   console.warn('[mailer] SES not configured: set AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_FROM_EMAIL to send email.');
 }
+*/
 
 /**
  * @param {{ to: string, subject: string, text?: string, html?: string }} opts
  * @returns {Promise<void>}
  */
+
+/**
 async function sendEmail({ to, subject, text, html }) {
   if (!to || typeof to !== 'string' || !subject || typeof subject !== 'string') {
     console.warn('[mailer] sendEmail skipped: invalid to or subject');
@@ -55,3 +93,4 @@ async function sendEmail({ to, subject, text, html }) {
 }
 
 module.exports = { sendEmail };
+*/
