@@ -1,7 +1,8 @@
 // Configuration for BrewLedger Console App
 // Shared backend API with mobile web app
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+// export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://192.168.0.3:3026/api';
 
 // API endpoints
 export const API_ENDPOINTS = {
