@@ -1,0 +1,24 @@
+services:
+  brewledger:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # args:
+      #   VITE_API_BASE_URL: https://your-domain.example.com/api
+    container_name: brewledger
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      STATIC_DIR: /app/platforms/console/dist
+      DB_PATH: /app/server/data/database.sqlite
+      TZ: America/Chicago
+    ports:
+      - "3000:3000"
+    volumes:
+      - brewledger-data:/app/server/data
+
+volumes:
+  brewledger-data:
