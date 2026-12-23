@@ -54,7 +54,14 @@ flowchart LR
 
 ## Sync
 
-Mobile and console clients use IndexedDB (Dexie) locally. `SyncService` pushes local changes and pulls server updates over `/api/sync` endpoints. Conflict handling favors server authority with client retry.
+Clients work against IndexedDB (Dexie) and exchange changes through `POST /api/sync`. Each brewery and user has a separate database on the device.
+
+- **Order** — database triggers give every synced row the next number from `sync_state`. The client stores the last number it saw (`cursor`) and reads forward from it in pages. A new device receives the full ledger.
+- **Results** — the server answers for each pushed record: `applied`, `conflict` or `rejected`, with a reason. The client saves the answers, the new records and the cursor in one transaction.
+- **Conflicts** — an edit carries the version it was based on. If the server has moved on, the server's copy wins and the edit goes to **Needs attention** (`/sync-issues`), where the user keeps either version.
+- **Retries** — resending after a lost response is safe; the server recognises its earlier write.
+
+Clients that send `lastSyncTimestamp` instead of `cursor` still get the older timestamp-based behaviour. Server code: `server/lib/sync.js`. Client code: `platforms/console/src/services/SyncService.js`.
 
 ## Auth
 
