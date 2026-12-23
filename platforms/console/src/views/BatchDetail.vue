@@ -758,6 +758,7 @@ import { formatAbv } from '../utils/abv'
 import { ref, onMounted, onActivated, computed, reactive, watch, inject, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BatchRepository } from '../repositories/BatchRepository'
+import { isPlannedBatch } from '../utils/batchStatus'
 import { BatchLocationRepository } from '../repositories/BatchLocationRepository'
 import { VesselRepository } from '../repositories/VesselRepository'
 import { BatchAdditionRepository } from '../repositories/BatchAdditionRepository'
@@ -1413,6 +1414,8 @@ const toggleMilestone = async (defId) => {
     if (existing && existing.completed) {
       await BatchMilestoneRepository.update(existing.id, { completed: false })
     } else {
+      // Check before recording the milestone, so a blocked start leaves nothing behind
+      if (isPlannedBatch(batch.value)) await BatchLocationRepository.assertBatchCanStart(batch.value.id)
       await BatchMilestoneRepository.ensure(batch.value.id, defId, new Date().toISOString())
     }
     milestones.value = await BatchMilestoneRepository.getByBatchId(batch.value.id)
@@ -1425,7 +1428,7 @@ const toggleMilestone = async (defId) => {
   } catch (e) {
     console.error('Milestone toggle failed', e)
     milestones.value = originalMilestones
-    showAlert('Error', 'Failed to update milestone.', 'danger')
+    showAlert('Error', e.message || 'Failed to update milestone.', 'danger')
   }
 }
 

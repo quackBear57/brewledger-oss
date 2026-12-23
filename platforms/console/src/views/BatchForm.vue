@@ -68,7 +68,7 @@
 
         <div class="pt-4 border-t border-neutral-200 dark:border-neutral-700">
           <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-200 mb-2">Vessels & volume</label>
-          <p class="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Assign one vessel or split volume across multiple vessels.</p>
+          <p class="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Assign one vessel or split volume across multiple vessels. Planned batches can share a vessel; only one started batch can occupy it.</p>
           <div class="space-y-3">
             <div v-for="(row, idx) in form.splits" :key="idx" class="flex gap-3 items-end flex-wrap">
               <div class="flex-1 min-w-[180px]">
