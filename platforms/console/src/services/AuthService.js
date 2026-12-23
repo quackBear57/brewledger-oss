@@ -24,29 +24,34 @@ export const AuthService = {
         subscriptionStatus: localStorage.getItem('subscriptionStatus')
       };
     } catch (e) {
-      this.logout();
+      await this.logout();
       return null;
     }
   },
 
-  // Check token validity proactively
+  /**
+   * Ask the server about this sign-in and refresh the saved details.
+   * Being offline is not a reason to sign out; only the server saying so (401) is.
+   */
   async checkAuth() {
     const token = localStorage.getItem('token');
-    if (!token) return false;
-
+    if (!token) return;
     try {
-      // Just try to fetch updates with empty changes to verify token
-      await axios.post(`${API_BASE_URL}/sync`, 
-        { changes: {}, lastSyncTimestamp: null },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return true;
+      const { data } = await axios.get(`${API_BASE_URL}/session`, {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 10000
+      });
+      if (localStorage.getItem('token') === token) await this.setSession({ ...data, token });
     } catch (e) {
-      if (e.response && e.response.status === 401) {
-        this.logout();
-      }
-      return false;
+      if (e.response?.status === 401) await this.endSession(token);
     }
+  },
+
+  /** The server no longer accepts this token. Data on the device stays for the next sign-in. */
+  async endSession(token) {
+    if (localStorage.getItem('token') !== token) return;
+    await this.clearSession();
+    window.location.href = '/login?expired=1';
   },
 
   async setSession(session) {

@@ -42,6 +42,8 @@ When `STATIC_DIR` is set, the server serves the console SPA from that directory.
 
 ### 3. Enable HTTPS
 
+HTTPS is required for installing the app and for offline use; browsers only allow these on HTTPS or `localhost`.
+
 Set TLS certificate paths in `.env`:
 
 ```bash

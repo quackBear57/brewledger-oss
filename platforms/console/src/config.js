@@ -7,18 +7,29 @@
 //export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://192.168.0.3:3026/api';
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
+const SAVED_CONFIG_KEY = 'runtimeConfig';
 let runtimeConfigPromise;
 
+/** Server settings. Offline, the last ones received are used and the server is asked again a minute later. */
 export function getRuntimeConfig() {
   if (!runtimeConfigPromise) {
-    runtimeConfigPromise = fetch(`${API_BASE_URL}/config`)
+    runtimeConfigPromise = fetch(`${API_BASE_URL}/config`, { signal: AbortSignal.timeout(5000) })
       .then((response) => {
         if (!response.ok) throw new Error(`Failed to load app config (${response.status})`);
         return response.json();
       })
+      .then((config) => {
+        localStorage.setItem(SAVED_CONFIG_KEY, JSON.stringify(config));
+        return config;
+      })
       .catch((error) => {
-        runtimeConfigPromise = undefined;
-        throw error;
+        const saved = localStorage.getItem(SAVED_CONFIG_KEY);
+        if (!saved) {
+          runtimeConfigPromise = undefined;
+          throw error;
+        }
+        setTimeout(() => { runtimeConfigPromise = undefined; }, 60000);
+        return JSON.parse(saved);
       });
   }
   return runtimeConfigPromise;

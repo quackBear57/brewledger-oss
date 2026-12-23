@@ -17,6 +17,9 @@
       <!-- Form -->
       <div class="p-4">
         <form @submit.prevent="login" class="space-y-4">
+          <div v-if="expired && !error" class="bg-warning-50 dark:bg-warning-900/30 border border-warning-200 dark:border-warning-700 rounded-md p-3 text-warning-800 dark:text-warning-200 text-sm">
+            Please sign in again. Anything you entered is still on this device and will be sent.
+          </div>
           <!-- Error Alert -->
           <div v-if="error" class="bg-danger-50 dark:bg-danger-900/30 border border-danger-200 dark:border-danger-700 rounded-md p-3 text-danger-700 dark:text-danger-300 text-sm">
             {{ error }}
@@ -82,7 +85,7 @@
 
 <script setup>
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
 import { AuthService } from '../services/AuthService';
 import { SyncService } from '../services/SyncService';
@@ -90,6 +93,7 @@ import { useSession } from '../composables/useSession';
 import { API_BASE_URL } from '../config';
 
 const router = useRouter();
+const expired = 'expired' in useRoute().query;
 const { setSession } = useSession();
 const email = ref('');
 const password = ref('');
@@ -128,7 +132,7 @@ const login = async () => {
 
     router.push('/dashboard');
   } catch (e) {
-    error.value = e.response?.data?.error || 'Login failed';
+    error.value = e.response?.data?.error || (e.response ? 'Login failed' : 'Could not reach the server. You need a connection to sign in.');
   } finally {
     loading.value = false;
   }

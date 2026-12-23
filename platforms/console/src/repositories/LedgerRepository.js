@@ -208,6 +208,11 @@ export const LedgerRepository = {
       vendor: originalEntry.vendor || null,
       invoice_number: originalEntry.invoice_number || null,
       qbo_bill_id: null,
+
+      // Same classification, so an undone removal or loss cancels out on TTB reports
+      removal_purpose: originalEntry.removal_purpose || null,
+      tax_status: originalEntry.tax_status || null,
+      data: originalEntry.data?.consumption_form ? { consumption_form: originalEntry.data.consumption_form } : {},
       
       // Snapshots
       item_name: originalEntry.item_name,

@@ -4,6 +4,8 @@ import { ref } from 'vue';
 const lastSyncTimestamp = ref(null);
 const isSyncing = ref(false);
 const syncError = ref(null);
+/** The last attempt could not reach the server. */
+const isOffline = ref(false);
 /** Local changes not yet accepted by the server, as of the last sync attempt. */
 const pendingCount = ref(0);
 /** Edits the server refused that still need a decision. */
@@ -12,7 +14,7 @@ const issueCount = ref(0);
 const syncTrigger = ref(0);
 
 // Export refs for direct access (e.g., in services)
-export { lastSyncTimestamp, isSyncing, syncError, pendingCount, issueCount, syncTrigger };
+export { lastSyncTimestamp, isSyncing, syncError, isOffline, pendingCount, issueCount, syncTrigger };
 
 /**
  * Call after a successful sync so views watching syncTrigger will reload.
@@ -44,6 +46,7 @@ export function useSync() {
     lastSyncTimestamp,
     isSyncing,
     syncError,
+    isOffline,
     pendingCount,
     issueCount,
     syncTrigger,

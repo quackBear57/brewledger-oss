@@ -5,7 +5,7 @@ import { AuthService } from './AuthService';
 import { LedgerRepository } from '../repositories/LedgerRepository';
 import { SyncRepository } from '../repositories/SyncRepository';
 import {
-  lastSyncTimestamp, isSyncing, syncError, pendingCount, issueCount, incrementSyncTrigger
+  lastSyncTimestamp, isSyncing, syncError, isOffline, pendingCount, issueCount, incrementSyncTrigger
 } from '../composables/useSync';
 import { useSession } from '../composables/useSession';
 import { API_BASE_URL } from '../config';
@@ -122,7 +122,12 @@ export const SyncService = {
 
   async startSyncLoop(intervalMs = 30000) {
     if (this.syncIntervalId !== null) return;
-    this.syncIntervalId = setInterval(() => this.sync(), intervalMs);
+    const sync = () => this.sync();
+    this.onVisible = () => { if (document.visibilityState === 'visible') this.sync(); };
+    this.syncIntervalId = setInterval(sync, intervalMs);
+    this.onOnline = sync;
+    window.addEventListener('online', this.onOnline);
+    document.addEventListener('visibilitychange', this.onVisible);
     await this.sync();
   },
 
@@ -130,6 +135,8 @@ export const SyncService = {
     if (this.syncIntervalId !== null) {
       clearInterval(this.syncIntervalId);
       this.syncIntervalId = null;
+      window.removeEventListener('online', this.onOnline);
+      document.removeEventListener('visibilitychange', this.onVisible);
     }
   },
 
@@ -179,7 +186,8 @@ export const SyncService = {
           changes: batch.length ? changes : undefined,
           cursor: await getMeta('cursor', 0)
         }, {
-          headers: { Authorization: `Bearer ${session.token}` }
+          headers: { Authorization: `Bearer ${session.token}` },
+          timeout: 60000
         }));
         if (database !== db) return; // signed in to another account meanwhile
         await applyResponse(response, batch);
@@ -191,11 +199,14 @@ export const SyncService = {
         await setSession({ ...session, ...orgStatus });
       }
       syncError.value = null;
+      isOffline.value = false;
       lastSyncTimestamp.value = response.serverTimestamp || new Date().toISOString();
       incrementSyncTrigger();
     } catch (e) {
       console.error('Sync failed', e);
       syncError.value = e.response?.data?.error || e.message;
+      isOffline.value = !!e.isAxiosError && !e.response;
+      if (e.response?.status === 401) await AuthService.endSession(session.token);
     } finally {
       this.isSyncing = false;
       isSyncing.value = false;

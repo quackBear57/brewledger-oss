@@ -12,7 +12,7 @@ const getContext = async () => {
 
 export const VarianceEventRepository = {
   async create(event) {
-    const { orgId } = await getContext();
+    const { orgId, now } = await getContext();
     
     // Determine variance_type from delta_qty if not provided
     let varianceType = event.variance_type
@@ -24,6 +24,7 @@ export const VarianceEventRepository = {
       ...event,
       id: uuidv4(),
       org_id: orgId,
+      created_at: event.created_at || now, // TTB Line 31 picks shortages by date
       sync_status: 'pending',
       version: 1,
       // TTB classification fields

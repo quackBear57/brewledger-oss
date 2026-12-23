@@ -73,7 +73,8 @@
     <!-- Desktop Layout with Sidebar for authenticated app routes -->
     <div v-else class="sidebar-layout">
       <!-- Sidebar Navigation -->
-      <aside class="console-sidebar">
+      <div v-if="menuOpen" class="console-sidebar-backdrop" @click="menuOpen = false"></div>
+      <aside id="main-menu" class="console-sidebar" :class="{ 'console-sidebar-open': menuOpen }">
         <div class="console-sidebar-inner">
           <!-- Logo -->
           <div class="console-sidebar-logo">
@@ -106,19 +107,20 @@
       </aside>
 
       <!-- Main Content -->
-      <main class="overflow-y-auto bg-neutral-50 dark:bg-stone-950">
+      <main class="console-content bg-neutral-50 dark:bg-stone-950">
         <!-- Top Bar -->
         <header class="console-header">
           <div class="console-header-inner">
-            <div class="flex items-center justify-between">
-              <div>
-                <h2 class="text-2xl font-bold text-neutral-900 dark:text-neutral-100 heading-refined mb-1">{{ currentPageTitle }}</h2>
-                <p class="text-sm text-neutral-500 dark:text-stone-400">{{ currentPageDescription }}</p>
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <h2 class="text-lg lg:text-2xl font-bold text-neutral-900 dark:text-neutral-100 heading-refined lg:mb-1 truncate">{{ currentPageTitle }}</h2>
+                <p class="hidden lg:block text-sm text-neutral-500 dark:text-stone-400">{{ currentPageDescription }}</p>
               </div>
-              <div class="flex items-center gap-4">
+              <div class="flex items-center gap-2 lg:gap-4 shrink-0">
                 <!-- Sync Status -->
-                <div class="flex items-center gap-2.5 px-4 py-2 rounded-lg bg-neutral-100 dark:bg-stone-800 border border-neutral-200 dark:border-stone-700 shadow-sm">
+                <div class="flex items-center gap-2 px-3 lg:px-4 py-2 rounded-lg bg-neutral-100 dark:bg-stone-800 border border-neutral-200 dark:border-stone-700 shadow-sm">
                   <span v-if="isSyncing" class="w-2.5 h-2.5 bg-primary-500 rounded-full animate-pulse shadow-sm"></span>
+                  <span v-else-if="isOffline" class="w-2.5 h-2.5 bg-neutral-400 rounded-full shadow-sm"></span>
                   <span v-else-if="syncError" class="w-2.5 h-2.5 bg-danger-500 rounded-full shadow-sm"></span>
                   <span v-else class="w-2.5 h-2.5 bg-success-500 rounded-full shadow-sm"></span>
                   <span class="text-xs font-medium text-neutral-600 dark:text-stone-400">
@@ -143,6 +145,24 @@
         </div>
       </main>
 
+      <!-- Phones and small tablets -->
+      <nav class="bottom-nav" aria-label="Main">
+        <router-link
+          v-for="item in bottomNav"
+          :key="item.path"
+          :to="item.path"
+          class="bottom-nav-item"
+          :class="{ 'bottom-nav-item-active': isNavItemActive(item) }"
+        >
+          <i :class="item.icon" aria-hidden="true"></i>
+          <span>{{ item.name }}</span>
+        </router-link>
+        <button type="button" class="bottom-nav-item" :class="{ 'bottom-nav-item-active': menuOpen }" aria-controls="main-menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+          <i class="ri-menu-line" aria-hidden="true"></i>
+          <span>More</span>
+        </button>
+      </nav>
+
       <!-- Tutorial (console only, when active and session exists) -->
       <TutorialShell
         v-if="session && !$route.meta.isLanding"
@@ -162,6 +182,8 @@
       />
     </div>
 
+    <UpdatePrompt />
+
     <!-- Global Modal (alert/confirm from useModal, used by BatchDetail etc.) -->
     <ModalDialog
       v-if="!$route.meta.isLanding"
@@ -178,13 +200,15 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, provide } from 'vue'
+import { computed, ref, onMounted, provide, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHead } from '@vueuse/head'
 import { useSession } from './composables/useSession'
+import { requestPersistence } from './composables/useDeviceStorage'
 import { SyncService } from './services/SyncService'
 import { SITE_BASE_URL } from './config'
 import ModalDialog from './components/ModalDialog.vue'
+import UpdatePrompt from './components/UpdatePrompt.vue'
 import TutorialShell from './components/tutorial/TutorialShell.vue'
 import { useModal } from './composables/useModal'
 import { useTutorial, runSystemCheck } from './composables/useTutorial'
@@ -214,10 +238,12 @@ const navGroups = [
       { name: 'Receive', path: '/receive', icon: 'ri-download-2-line' },
       { name: 'Consume', path: '/consume', icon: 'ri-delete-bin-line' },
       { name: 'Transfer', path: '/transfer', icon: 'ri-arrow-left-right-line' },
+      { name: 'Count', path: '/count', icon: 'ri-list-check-2' },
       { name: 'Locations', path: '/locations', icon: 'ri-map-pin-line' },
       { name: 'Beers', path: '/beers', icon: 'ri-beer-line' },
       { name: 'Items', path: '/items', icon: 'ri-price-tag-3-line' },
       { name: 'Par Levels', path: '/par-levels', icon: 'ri-bar-chart-grouped-line' },
+      { name: 'Reorder', path: '/reorder', icon: 'ri-shopping-cart-line' },
     ],
   },
   {
@@ -248,11 +274,14 @@ const navGroups = [
     label: 'Reports',
     items: [
       { name: 'Reports', path: '/reports', icon: 'ri-file-text-line' },
+      { name: 'Export', path: '/export', icon: 'ri-file-download-line' },
     ],
   },
   { label: 'Settings', items: [{ name: 'Settings', path: '/settings', icon: 'ri-settings-3-line' }] },
 ]
 const navItems = navGroups.flatMap((g) => g.items)
+const bottomNav = ['/dashboard', '/receive', '/consume', '/count', '/batches'].map((path) => navItems.find((i) => i.path === path))
+const menuOpen = ref(false)
 
 function isNavItemActive(item) {
   const p = route.path
@@ -293,9 +322,10 @@ function handleTutorialSkip() {
 import { useSync } from './composables/useSync'
 
 // Sync status
-const { isSyncing, syncError, pendingCount, issueCount } = useSync()
+const { isSyncing, syncError, isOffline, pendingCount, issueCount } = useSync()
 const syncLabel = computed(() => {
   if (isSyncing.value) return 'Syncing...'
+  if (isOffline.value) return pendingCount.value ? `Offline · ${pendingCount.value} unsent` : 'Offline'
   if (syncError.value) return pendingCount.value ? `Sync error · ${pendingCount.value} unsent` : 'Sync error'
   return pendingCount.value ? `${pendingCount.value} unsent` : 'Synced'
 })
@@ -317,22 +347,24 @@ onMounted(async () => {
     document.documentElement.classList.add('dark')
   }
   
-  // Refresh session and start sync if authenticated
   await refreshSession()
-  if (session.value) {
-    try {
-      await runMilestoneTemplatesMigration()
-    } catch (e) {
-      console.warn('Milestone migration:', e)
-    }
-    if (!SyncService.isSyncing) {
-      SyncService.startSyncLoop()
-    }
-  }
 })
+
+// Runs on load and after signing in
+watch(() => session.value?.token, async (token) => {
+  if (!token) return
+  requestPersistence().catch(() => {})
+  try {
+    await runMilestoneTemplatesMigration()
+  } catch (e) {
+    console.warn('Milestone migration:', e)
+  }
+  SyncService.startSyncLoop()
+}, { immediate: true })
 
 // Route-based page titles
 const route = useRoute()
+watch(() => route.path, () => { menuOpen.value = false })
 const currentPageTitle = computed(() => {
   const item = navItems.find(item => item.path === route.path)
   if (item) return item.name
@@ -349,6 +381,9 @@ const currentPageDescription = computed(() => {
     '/dashboard': 'Overview and key metrics',
     '/inventory': 'Manage stock and items',
     '/receive': 'Record received inventory into a location',
+    '/count': 'Count stock and correct the ledger',
+    '/reorder': 'Items below their par level',
+    '/export': 'Download your data as CSV',
     '/locations': 'Manage storage locations and TTB stage',
     '/locations/add': 'Create a new location',
     '/beers': 'Manage finished beer products (items in Finished Beer category)',
@@ -462,11 +497,6 @@ useHead(computed(() => {
 }
 
 /* Sidebar active state handled by .console-sidebar-link-active in style.css */
-
-/* The Ledger: serif headlines in blog layout only */
-.blog-layout :deep(.ledger-headline) {
-  font-family: 'Playfair Display', Georgia, serif;
-}
 </style>
 
 <style>

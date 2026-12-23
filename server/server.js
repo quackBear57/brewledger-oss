@@ -697,6 +697,33 @@ function createApp(config = {}) {
     }
   });
 
+  /** What the app needs to know about a signed-in user and their brewery. */
+  const describeSession = async (user, orgId) => {
+    const org = await get('SELECT name, max_locations, trial_ends_at, subscription_plan, subscription_status FROM orgs WHERE id = ?', [orgId]);
+    return {
+      orgId,
+      userId: user.id,
+      orgName: org ? org.name : 'Unknown Org',
+      userName: user.name || '',
+      role: user.role || 'user',
+      maxLocations: org != null && org.max_locations != null ? org.max_locations : 100,
+      trialEndsAt: org ? org.trial_ends_at : null,
+      subscriptionPlan: org ? org.subscription_plan : 'subscription',
+      subscriptionStatus: org ? org.subscription_status : null
+    };
+  };
+
+  app.get('/api/session', authMiddleware, async (req, res) => {
+    try {
+      const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
+      if (!user) return res.status(401).json({ error: 'Invalid or expired token' });
+      res.json(await describeSession(user, req.user.orgId));
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
   app.post('/api/auth/login', authLimiter, async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Missing credentials' });
@@ -717,19 +744,7 @@ function createApp(config = {}) {
       await run('INSERT INTO sessions (token, user_id, org_id, created_at) VALUES (?, ?, ?, ?)',
         [token, user.id, user.org_id, now]);
       
-      const org = await get('SELECT name, max_locations, trial_ends_at, subscription_plan, subscription_status FROM orgs WHERE id = ?', [user.org_id]);
-      res.json({ 
-        token, 
-        orgId: user.org_id, 
-        userId: user.id, 
-        orgName: org ? org.name : 'Unknown Org',
-        userName: user.name || '',
-        role: user.role || 'user',
-        maxLocations: org != null && org.max_locations != null ? org.max_locations : 100,
-        trialEndsAt: org ? org.trial_ends_at : null,
-        subscriptionPlan: org ? org.subscription_plan : 'subscription',
-        subscriptionStatus: org ? org.subscription_status : null
-      });
+      res.json({ token, ...(await describeSession(user, user.org_id)) });
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });

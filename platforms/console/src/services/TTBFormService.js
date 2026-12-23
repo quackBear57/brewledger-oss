@@ -494,6 +494,17 @@ async function calculateBeerBottled(periodStart, periodEnd, itemMap) {
   return total
 }
 
+/** Count variances, leaving out those whose stock adjustment was undone. */
+async function getCountedVariances(orgId) {
+  const [variances, ledger] = await Promise.all([
+    db.variance_events.where('org_id').equals(orgId).toArray(),
+    db.ledger_entries.toArray()
+  ])
+  const reversed = new Set(ledger.map(e => e.reversed_of_ledger_id).filter(Boolean))
+  const undone = new Set(ledger.filter(e => e.variance_event_id && reversed.has(e.id)).map(e => e.variance_event_id))
+  return variances.filter(v => !undone.has(v.id))
+}
+
 /**
  * Calculate physical inventory overage (Line 11)
  */
@@ -503,7 +514,7 @@ async function calculateInventoryOverage(periodStart, periodEnd, itemMap) {
   const beerItemIds = await getBeerItemIds()
   if (beerItemIds.size === 0) return 0
   const map = itemMap || await getBeerItemsMap()
-  const variances = await db.variance_events.where('org_id').equals(orgId).toArray()
+  const variances = await getCountedVariances(orgId)
   let total = 0
   for (const variance of variances) {
     if (!beerItemIds.has(variance.item_id)) continue
@@ -824,7 +835,7 @@ async function calculateInventoryShortage(periodStart, periodEnd, itemMap) {
   const beerItemIds = await getBeerItemIds()
   if (beerItemIds.size === 0) return 0
   const map = itemMap || await getBeerItemsMap()
-  const variances = await db.variance_events.where('org_id').equals(orgId).toArray()
+  const variances = await getCountedVariances(orgId)
   let total = 0
   for (const variance of variances) {
     if (!beerItemIds.has(variance.item_id)) continue
@@ -934,7 +945,7 @@ async function buildColumnsByLine({ periodStart, periodEnd, totals, line1Stage, 
 
   let varianceEvents = []
   if (orgId) {
-    varianceEvents = await db.variance_events.where('org_id').equals(orgId).toArray()
+    varianceEvents = await getCountedVariances(orgId)
     varianceEvents = varianceEvents.filter(v => {
       const createdAt = v.created_at || v.occurred_at
       return createdAt >= periodStart && createdAt <= periodEnd

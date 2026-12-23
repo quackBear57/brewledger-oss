@@ -23,15 +23,15 @@
     </div>
 
     <!-- Settings Navigation -->
-    <div class="flex gap-8 mb-8">
+    <div class="flex flex-col lg:flex-row gap-4 lg:gap-8 mb-8">
       <!-- Sidebar Navigation -->
-      <div class="w-64 flex-shrink-0">
-        <nav class="space-y-1">
+      <div class="lg:w-64 flex-shrink-0">
+        <nav class="flex overflow-x-auto lg:block lg:space-y-1">
           <button
             v-for="tab in settingsTabs"
             :key="tab.id"
             @click="setActiveTab(tab.id)"
-            class="w-full text-left px-4 py-3 rounded-lg transition-colors"
+            class="lg:w-full shrink-0 whitespace-nowrap text-left px-4 py-3 rounded-lg transition-colors"
             :class="activeTab === tab.id
               ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border-l-4 border-amber-500'
               : 'text-neutral-700 dark:text-stone-300 hover:bg-neutral-100 dark:hover:bg-stone-800'"
@@ -105,6 +105,8 @@
               Start tour
             </button>
           </div>
+
+          <DeviceStorageCard />
 
           <div class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
             <h3 class="text-xl font-bold text-neutral-900 dark:text-stone-100 mb-6">Display Preferences</h3>
@@ -437,6 +439,7 @@
 </template>
 
 <script setup>
+import DeviceStorageCard from '../components/DeviceStorageCard.vue'
 import { ref, onMounted, computed, watch, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
