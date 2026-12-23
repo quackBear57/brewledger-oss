@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { RecipeRepository } from '../../repositories/RecipeRepository';
 import { db } from '../../db';
 import { AuthService } from '../../services/AuthService';
+import { reactive } from 'vue';
 
 vi.mock('../../services/AuthService', () => ({
   AuthService: {
@@ -90,6 +91,16 @@ describe('RecipeRepository', () => {
     expect(allItems).toHaveLength(2);
     const deletedItem = allItems.find(i => i.item_id === 'old-malt');
     expect(deletedItem.deleted_at).toBeDefined();
+  });
+
+  it('should persist reactive recipe steps as plain data', async () => {
+    const { recipe } = await RecipeRepository.create({ name: 'Pale Ale' }, []);
+    const steps = reactive(['Mash', 'Boil']);
+
+    await RecipeRepository.update(recipe.id, { steps }, []);
+
+    const updatedRecipe = await RecipeRepository.getById(recipe.id);
+    expect(updatedRecipe.steps).toEqual(['Mash', 'Boil']);
   });
 
   it('should soft delete recipe and its items', async () => {
