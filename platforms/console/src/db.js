@@ -110,7 +110,7 @@ openDatabaseFor(localStorage.getItem('orgId'), localStorage.getItem('userId'));
 export async function removeSentDatabases(orgIds, userId) {
   for (const orgId of orgIds) {
     const name = databaseName(orgId, userId);
-    if (name === db.name || !(await Dexie.exists(name))) continue;
+    if (name === db.name || !(await onDevice(name))) continue;
     const other = createDatabase(name);
     const counts = await Promise.all([
       ...SYNC_TABLES.map((table) => other.table(table).where('sync_status').equals('pending').count()),
