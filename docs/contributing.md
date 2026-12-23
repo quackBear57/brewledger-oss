@@ -63,7 +63,7 @@ cd server
 npm test
 ```
 
-This runs a schema smoke test (`init_db.js` against a temporary SQLite file). Broader server behavior is still exercised indirectly via mobile backend tests in `platforms/brewledger-app/src/tests/backend/` when you run them locally with a live server.
+This runs a schema smoke test, then the API tests in `server/test/` against a real app and a temporary SQLite file.
 
 ## Pull request guidelines
 
