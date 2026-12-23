@@ -116,6 +116,7 @@ For first-login navigation and troubleshooting, see [docs/getting-started.md](do
 |----------|-------------|
 | [docs/getting-started.md](docs/getting-started.md) | Full local setup and first-login tour |
 | [docs/deployment.md](docs/deployment.md) | Production checklist (TLS, static build, env vars) |
+| [docs/authentik.md](docs/authentik.md) | Optional sign-in with Authentik, with groups for breweries and roles |
 | [docs/contributing.md](docs/contributing.md) | How to contribute, run tests, submit PRs |
 | [GOVERNANCE.md](GOVERNANCE.md) | Roles, decision making, path to maintainer |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards |

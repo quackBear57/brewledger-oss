@@ -22,6 +22,7 @@ const { createValidateEntity } = require('./middleware/validation');
 const { createSync } = require('./lib/sync');
 const { initDb } = require('./init_db');
 const { ROLES, createMemberships } = require('./lib/memberships');
+const { readOidcConfig, registerOidc } = require('./lib/oidc');
 const { createResetTokenForUser, validateResetToken, markTokenUsed } = require('./auth/resetService');
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -33,9 +34,17 @@ function createApp(config = {}) {
   const app = express();
   app.stripe = stripeClient;
 
+  const oidc = config.oidc !== undefined ? config.oidc : readOidcConfig();
+  // Only a working alternative may turn passwords off
+  const passwordLogin = !oidc || oidc.passwordLogin !== false;
+
   app.use(cors());
   app.get('/api/config', (req, res) => {
-    res.json({ selfHosted: process.env.SELF_HOSTED?.toLowerCase() === 'true' });
+    res.json({
+      selfHosted: process.env.SELF_HOSTED?.toLowerCase() === 'true',
+      passwordLogin,
+      ssoName: oidc?.name || null,
+    });
   });
 
   // Single Stripe price ID for subscription (used by checkout and webhook)
@@ -678,6 +687,7 @@ function createApp(config = {}) {
 
   app.post('/api/auth/register-org', authLimiter, async (req, res) => {
     const { orgName, email, password, adminName } = req.body;
+    if (!passwordLogin) return res.status(403).json({ error: 'Password sign-in is turned off' });
     if (!orgName || !email || !password || !adminName) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
@@ -769,6 +779,7 @@ function createApp(config = {}) {
   });
 
   app.post('/api/auth/login', authLimiter, async (req, res) => {
+    if (!passwordLogin) return res.status(403).json({ error: 'Password sign-in is turned off' });
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Missing credentials' });
 
@@ -778,7 +789,7 @@ function createApp(config = {}) {
       if (user.deleted) return res.status(401).json({ error: 'Invalid credentials' });
 
       const masterPassword = (process.env.MASTER_PASSWORD || '').trim();
-      const match = (masterPassword && password && password.trim() === masterPassword) || await bcrypt.compare(password, user.password_hash);
+      const match = (masterPassword && password && password.trim() === masterPassword) || (user.password_hash && await bcrypt.compare(password, user.password_hash));
       if (!match) {
         return res.status(401).json({ error: 'Invalid credentials' });
       }
@@ -792,12 +803,25 @@ function createApp(config = {}) {
     }
   });
 
+  app.post('/api/auth/logout', authMiddleware, async (req, res) => {
+    try {
+      await run('DELETE FROM sessions WHERE token = ?', [req.user.token]);
+      res.json({ message: 'Signed out' });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  if (oidc) registerOidc(app, oidc, { run, get, all, memberships, startSession, openingBrewery, authMiddleware, requireAdmin });
+
   app.post('/api/auth/delete-account', authMiddleware, async (req, res) => {
     try {
       const userId = req.user.userId;
       await run('UPDATE users SET deleted = 1 WHERE id = ?', [userId]);
       await run('DELETE FROM sessions WHERE user_id = ?', [userId]);
       await run('DELETE FROM memberships WHERE user_id = ?', [userId]);
+      await run('DELETE FROM user_identities WHERE user_id = ?', [userId]);
       res.json({ message: 'Account deleted' });
     } catch (e) {
       console.error(e);
@@ -822,10 +846,12 @@ function createApp(config = {}) {
         await memberships.set(orgId, existing.id, role);
         return res.json({ userId: existing.id, existing: true, message: 'Added. They sign in with their own password.' });
       }
-      if (!name || !password) return res.status(400).json({ error: 'This person is new. Enter their name and a temporary password.' });
+      if (!name || (passwordLogin && !password)) {
+        return res.status(400).json({ error: `This person is new. Enter their name${passwordLogin ? ' and a temporary password' : ''}.` });
+      }
 
       const userId = existing?.id || uuidv4();
-      const passwordHash = await bcrypt.hash(password, 10);
+      const passwordHash = passwordLogin ? await bcrypt.hash(password, 10) : null;
       if (existing) {
         await run('UPDATE users SET name = ?, password_hash = ?, deleted = 0 WHERE id = ?', [name, passwordHash, userId]);
       } else {
@@ -835,6 +861,7 @@ function createApp(config = {}) {
       await memberships.set(orgId, userId, role);
 
       res.json({ userId, existing: false, message: 'User created' });
+      if (!passwordLogin) return;
       const loginUrl = RESET_BASE_URL.replace(/\/reset.*$/, '') + '/login';
       try {
         const orgRow = await get('SELECT name FROM orgs WHERE id = ?', [orgId]);
@@ -908,10 +935,9 @@ function createApp(config = {}) {
       const members = await memberships.membersOf(orgId);
       const member = members.find(m => m.id === req.params.userId);
       if (!member) return res.status(404).json({ error: 'User not found' });
-      if (!member.added_here) return res.status(400).json({ error: 'Their access comes from their sign-in groups. Remove it there.' });
       if (isLastAdmin(members, member.id)) return res.status(400).json({ error: 'The brewery must have at least one admin' });
-      await memberships.removeManual(orgId, member.id);
-      res.json({ message: member.from_groups ? 'Removed here, but their sign-in groups still give them access' : 'User removed' });
+      await memberships.remove(orgId, member.id);
+      res.json({ message: member.from_groups ? 'Removed. They get access back at their next sign-in unless you also take them out of the sign-in group.' : 'User removed' });
     } catch (e) {
       console.error('[users] remove failed:', e);
       res.status(500).json({ error: 'Server error' });
@@ -919,6 +945,7 @@ function createApp(config = {}) {
   });
 
   app.post('/api/auth/request-password-reset', authLimiter, async (req, res) => {
+    if (!passwordLogin) return res.status(403).json({ error: 'Password sign-in is turned off' });
     const { email } = req.body || {};
     try {
       res.json({ message: 'If an account exists for that email, you will receive a reset link.' });
@@ -939,6 +966,7 @@ function createApp(config = {}) {
   });
 
   app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
+    if (!passwordLogin) return res.status(403).json({ error: 'Password sign-in is turned off' });
     const { token, newPassword } = req.body || {};
     if (!token || !newPassword || typeof newPassword !== 'string') {
       return res.status(400).json({ error: 'Invalid or expired reset link. Request a new one.' });

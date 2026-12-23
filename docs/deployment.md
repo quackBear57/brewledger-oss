@@ -108,6 +108,7 @@ Configure only what you need in `.env`:
 
 | Integration | Key variables |
 |-------------|---------------|
+| Authentik sign-in | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`. See [authentik.md](authentik.md) |
 | Stripe billing | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` |
 | Self-hosted mode | `SELF_HOSTED=true` bypasses subscription checks, enables all features, and removes trial/upgrade prompts and billing UI |
 | AWS SES email | `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_FROM_EMAIL` |
