@@ -26,14 +26,15 @@ function snapshotMilestonesFromTemplate(template) {
 export const BatchRepository = {
   async getAll() {
     const { orgId } = await getContext();
-    if (orgId) {
-      return await db.batches.where('org_id').equals(orgId).reverse().sortBy('batch_date');
-    }
-    return await db.batches.orderBy('batch_date').reverse().toArray();
+    const batches = orgId
+      ? await db.batches.where('org_id').equals(orgId).reverse().sortBy('batch_date')
+      : await db.batches.orderBy('batch_date').reverse().toArray();
+    return batches.filter(batch => !batch.deleted_at);
   },
 
   async getById(id) {
-    return await db.batches.get(id);
+    const batch = await db.batches.get(id);
+    return batch?.deleted_at ? null : batch;
   },
 
   async create(batch) {
@@ -146,6 +147,34 @@ export const BatchRepository = {
       updates[timestampField] = new Date().toISOString();
     }
     return await this.update(id, updates);
+  },
+
+  async delete(id) {
+    const { now } = await getContext();
+    const batch = await db.batches.get(id);
+    if (!batch || batch.deleted_at) return;
+
+    await db.transaction('rw', ['batches', 'batch_locations'], async () => {
+      await db.batches.update(id, {
+        deleted_at: now,
+        updated_at: now,
+        sync_status: 'pending',
+        version: (batch.version || 0) + 1
+      });
+
+      const locations = await db.batch_locations
+        .where('parent_batch_id').equals(id)
+        .filter(location => !location.deleted_at)
+        .toArray();
+      for (const location of locations) {
+        await db.batch_locations.update(location.id, {
+          deleted_at: now,
+          updated_at: now,
+          sync_status: 'pending',
+          version: (location.version || 0) + 1
+        });
+      }
+    });
   },
 
   async applyRemoteUpsert(batch) {

@@ -144,68 +144,66 @@
           </div>
 
           <!-- Vessels card -->
-          <div class="card overflow-hidden flex-1 min-h-0 flex flex-col">
+          <div class="card flex-1 min-h-0 flex flex-col">
           <div class="card-header flex items-center justify-between">
             <h2 class="text-lg font-bold text-neutral-900 dark:text-stone-100 heading-refined">Vessels</h2>
             <button @click="openSplitTransferModal" class="text-sm font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors">
               Split / Transfer
             </button>
           </div>
-          <div class="card-body p-0 flex-1 min-h-0 overflow-hidden flex flex-col">
+          <div class="card-body p-3 flex-1 min-h-0 overflow-visible flex flex-col">
             <div v-if="batchLocations.length === 0" class="p-8 text-center text-neutral-500 dark:text-neutral-400 text-sm border-t border-neutral-200 dark:border-neutral-700">
               No vessels assigned. Use Split / Transfer to assign vessels.
             </div>
-            <div v-else class="flex-1 min-h-0 overflow-hidden">
-              <table class="data-table w-full table-fixed">
-                <thead>
-                  <tr>
-                    <th class="w-[28%]">Vessel</th>
-                    <th class="w-[18%]">Volume</th>
-                    <th class="w-[12%]">Gravity</th>
-                    <th class="w-[10%]">Temp</th>
-                    <th class="w-[10%]">pH</th>
-                    <th class="w-[22%] text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="split in batchLocations" :key="split.id">
-                    <td class="min-w-0">
-                      <span class="font-semibold text-neutral-900 dark:text-stone-100 truncate block">{{ getVesselName(split.vessel_id) || 'Vessel' }}</span>
-                      <span v-if="split.status" class="block text-xs text-neutral-500 dark:text-neutral-400 truncate">{{ split.status }}</span>
-                    </td>
-                    <td class="font-mono text-neutral-900 dark:text-stone-100 min-w-0">
-                      <span class="truncate block">{{ split.current_volume != null ? split.current_volume : '—' }} {{ batch.planned_volume_unit || '' }}</span>
-                      <div v-if="getLastSnapshot(split.id)" class="text-xs text-neutral-500 dark:text-neutral-400 truncate">
-                        Set {{ getLastSnapshot(split.id).measured_volume }} @ {{ formatDateTime(getLastSnapshot(split.id).measured_at) }}
-                      </div>
-                    </td>
-                    <td class="font-mono font-medium min-w-0">{{ split.current_gravity ?? '—' }}</td>
-                    <td class="font-mono font-medium min-w-0">{{ split.current_temp != null ? split.current_temp + '°' : '—' }}</td>
-                    <td class="font-mono font-medium min-w-0">{{ split.current_ph ?? '—' }}</td>
-                    <td class="text-right min-w-0">
-                      <div class="relative inline-block" @click.stop>
-                        <button
-                          type="button"
-                          @click.stop="toggleVesselActions(split.id)"
-                          class="btn btn-secondary text-xs px-2 py-1 rounded inline-flex items-center gap-1"
-                          :aria-expanded="vesselActionsOpenId === split.id"
-                          aria-haspopup="true"
-                        >
-                          Actions <i class="ri-arrow-down-s-line text-sm" aria-hidden="true"></i>
-                        </button>
-                        <div
-                          v-if="vesselActionsOpenId === split.id"
-                          class="absolute right-0 top-full mt-1 z-20 py-1 min-w-[10rem] rounded-lg shadow-lg border border-neutral-200 dark:border-stone-600 bg-white dark:bg-neutral-800"
-                        >
-                          <button type="button" class="w-full text-left px-3 py-2 text-sm text-neutral-700 dark:text-stone-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-t-lg" @click="vesselActionsOpenId = null; openSetVolumeModal(split.id)">Set volume</button>
-                          <button type="button" class="w-full text-left px-3 py-2 text-sm text-neutral-700 dark:text-stone-200 hover:bg-neutral-100 dark:hover:bg-neutral-700" @click="vesselActionsOpenId = null; openAdjustVolumeModal(split.id)">Adjust</button>
-                          <button type="button" class="w-full text-left px-3 py-2 text-sm text-neutral-700 dark:text-stone-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-b-lg" @click="vesselActionsOpenId = null; openReadingModalForSplit(split.id)">Log</button>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div v-else class="space-y-3">
+              <article v-for="split in batchLocations" :key="split.id" class="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-stone-800/50 p-3">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <span class="font-semibold text-neutral-900 dark:text-stone-100 block break-words">{{ getVesselName(split.vessel_id) || 'Vessel' }}</span>
+                    <span v-if="split.status" class="block text-xs text-neutral-500 dark:text-neutral-400">{{ split.status }}</span>
+                  </div>
+                  <div class="relative shrink-0" @click.stop>
+                    <button
+                      type="button"
+                      @click.stop="toggleVesselActions(split.id)"
+                      class="btn btn-secondary text-xs px-2 py-1 rounded inline-flex items-center gap-1"
+                      :aria-expanded="vesselActionsOpenId === split.id"
+                      aria-haspopup="true"
+                    >
+                      Actions <i class="ri-arrow-down-s-line text-sm" aria-hidden="true"></i>
+                    </button>
+                    <div
+                      v-if="vesselActionsOpenId === split.id"
+                      class="absolute right-0 top-full mt-1 z-20 py-1 min-w-[10rem] rounded-lg shadow-lg border border-neutral-200 dark:border-stone-600 bg-white dark:bg-neutral-800"
+                    >
+                      <button type="button" class="w-full text-left px-3 py-2 text-sm text-neutral-700 dark:text-stone-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-t-lg" @click="vesselActionsOpenId = null; openSetVolumeModal(split.id)">Set volume</button>
+                      <button type="button" class="w-full text-left px-3 py-2 text-sm text-neutral-700 dark:text-stone-200 hover:bg-neutral-100 dark:hover:bg-neutral-700" @click="vesselActionsOpenId = null; openAdjustVolumeModal(split.id)">Adjust</button>
+                      <button type="button" class="w-full text-left px-3 py-2 text-sm text-neutral-700 dark:text-stone-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-b-lg" @click="vesselActionsOpenId = null; openReadingModalForSplit(split.id)">Log</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+                  <div class="min-w-0">
+                    <div class="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Volume</div>
+                    <div class="font-mono text-sm text-neutral-900 dark:text-stone-100 break-words">{{ split.current_volume != null ? split.current_volume : '—' }} {{ batch.planned_volume_unit || '' }}</div>
+                    <div v-if="getLastSnapshot(split.id)" class="text-xs text-neutral-500 dark:text-neutral-400 break-words">
+                      Set {{ getLastSnapshot(split.id).measured_volume }} @ {{ formatDateTime(getLastSnapshot(split.id).measured_at) }}
+                    </div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Gravity</div>
+                    <div class="font-mono text-sm font-medium text-neutral-900 dark:text-stone-100">{{ split.current_gravity ?? '—' }}</div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Temp</div>
+                    <div class="font-mono text-sm font-medium text-neutral-900 dark:text-stone-100">{{ split.current_temp != null ? split.current_temp + '°' : '—' }}</div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">pH</div>
+                    <div class="font-mono text-sm font-medium text-neutral-900 dark:text-stone-100">{{ split.current_ph ?? '—' }}</div>
+                  </div>
+                </div>
+              </article>
             </div>
           </div>
         </div>
