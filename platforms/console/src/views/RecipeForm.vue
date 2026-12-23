@@ -51,7 +51,7 @@
           <div>
             <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Target ABV (%)</label>
             <div class="flex gap-2">
-              <input v-model.number="form.target_abv" type="number" min="0" step="0.1" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 5.2" aria-label="Target ABV" />
+              <input v-model.number="form.target_abv" type="number" min="0" step="0.01" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 5.25" aria-label="Target ABV" />
               <button type="button" @click="calculateTargetAbv" :disabled="!canCalculateTargetAbv" class="btn btn-secondary text-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">Calculate ABV</button>
             </div>
             <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Uses (OG − FG) × 131.25.</p>
@@ -175,6 +175,7 @@
 </template>
 
 <script setup>
+import { calculateAbv } from '../utils/abv'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RecipeRepository } from '../repositories/RecipeRepository'
@@ -239,7 +240,7 @@ const canCalculateTargetAbv = computed(() => {
 
 function calculateTargetAbv() {
   if (canCalculateTargetAbv.value) {
-    form.target_abv = Number(((Number(form.target_og) - Number(form.target_fg)) * 131.25).toFixed(1))
+    form.target_abv = calculateAbv(form.target_og, form.target_fg)
   }
 }
 

@@ -44,7 +44,7 @@
           <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-2">Selecting a recipe will prepare the inventory checklist.</p>
           <div v-if="selectedRecipe" class="mt-3 rounded-lg bg-neutral-50 dark:bg-neutral-900/50 p-3 text-sm text-neutral-700 dark:text-neutral-300">
             <div class="font-semibold">{{ selectedRecipe.style || selectedRecipe.beer_style || selectedRecipe.name }}</div>
-            <div class="mt-1">Target OG {{ selectedRecipe.target_og ?? '—' }} · FG {{ selectedRecipe.target_fg ?? '—' }} · ABV {{ selectedRecipe.target_abv != null ? `${selectedRecipe.target_abv}%` : '—' }}</div>
+            <div class="mt-1">Target OG {{ selectedRecipe.target_og ?? '—' }} · FG {{ selectedRecipe.target_fg ?? '—' }} · ABV {{ formatAbv(selectedRecipe.target_abv) }}</div>
             <div v-if="selectedRecipe.pre_boil_volume != null">Recipe pre-boil: {{ selectedRecipe.pre_boil_volume }} {{ selectedRecipe.base_volume_unit || form.planned_volume_unit }}</div>
           </div>
         </div>
@@ -107,6 +107,7 @@
 </template>
 
 <script setup>
+import { formatAbv } from '../utils/abv'
 import { ref, onMounted, reactive, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { BatchRepository } from '../repositories/BatchRepository'

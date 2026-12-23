@@ -44,7 +44,7 @@
               <td class="text-neutral-600 dark:text-neutral-400">
                 <div>{{ r.style || r.beer_style || '—' }}</div>
                 <div v-if="r.target_og != null || r.target_fg != null || r.target_abv != null" class="text-xs">
-                  OG {{ r.target_og ?? '—' }} · FG {{ r.target_fg ?? '—' }} · ABV {{ r.target_abv != null ? `${r.target_abv}%` : '—' }}
+                  OG {{ r.target_og ?? '—' }} · FG {{ r.target_fg ?? '—' }} · ABV {{ formatAbv(r.target_abv) }}
                 </div>
               </td>
               <td class="text-neutral-600 dark:text-neutral-400 max-w-xs truncate">{{ r.description || '—' }}</td>
@@ -79,6 +79,7 @@
 </template>
 
 <script setup>
+import { formatAbv } from '../utils/abv'
 import { ref, computed, onMounted, watch } from 'vue'
 import { RecipeRepository } from '../repositories/RecipeRepository'
 import { SyncService } from '../services/SyncService'

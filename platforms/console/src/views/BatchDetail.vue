@@ -47,7 +47,7 @@
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Pre-boil</span>{{ batch.pre_boil_volume ?? recipeDetails.pre_boil_volume ?? '—' }} {{ batch.planned_volume_unit || recipeDetails.base_volume_unit || '' }}</div>
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target OG</span>{{ recipeDetails.target_og ?? '—' }}</div>
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target FG</span>{{ recipeDetails.target_fg ?? '—' }}</div>
-              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target ABV</span>{{ recipeDetails.target_abv != null ? `${recipeDetails.target_abv}%` : '—' }}</div>
+              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target ABV</span>{{ formatAbv(recipeDetails.target_abv) }}</div>
             </div>
             <p v-if="recipeDetails.description" class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{{ recipeDetails.description }}</p>
           </div>
@@ -749,6 +749,7 @@
 </template>
 
 <script setup>
+import { formatAbv } from '../utils/abv'
 import { ref, onMounted, onActivated, computed, reactive, watch, inject, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BatchRepository } from '../repositories/BatchRepository'
