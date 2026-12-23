@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { AuthService } from '../services/AuthService'
 import { TUTORIAL_STORAGE_KEY_PREFIX } from '../services/tutorial/tutorialSteps'
+import { getRuntimeConfig } from '../config'
 
 // Import views
 import Landing from '../views/Landing.vue'
@@ -160,7 +161,13 @@ router.beforeEach(async (to, from, next) => {
 
     // Check subscription status
     const session = await AuthService.getSession()
-    if (session) {
+    let selfHosted = false
+    try {
+      selfHosted = (await getRuntimeConfig()).selfHosted === true
+    } catch (error) {
+      console.error('Failed to load app config', error)
+    }
+    if (session && !selfHosted) {
       const isTrialExpired = (session.subscriptionStatus === 'trialing' || !session.subscriptionStatus) && 
                              session.trialEndsAt && 
                              new Date() > new Date(session.trialEndsAt)

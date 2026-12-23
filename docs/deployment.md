@@ -107,6 +107,7 @@ Configure only what you need in `.env`:
 | Integration | Key variables |
 |-------------|---------------|
 | Stripe billing | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` |
+| Self-hosted mode | `SELF_HOSTED=true` bypasses subscription checks, enables all features, and removes trial/upgrade prompts and billing UI |
 | AWS SES email | `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_FROM_EMAIL` |
 | QuickBooks Online | `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`, `QBO_REDIRECT_URI`, etc. |
 | OpenRouter AI | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` |

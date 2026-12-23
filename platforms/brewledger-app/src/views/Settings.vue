@@ -43,7 +43,7 @@
       </div>
 
       <!-- Subscription Info -->
-    <div class="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-200 dark:border-gray-700">
+    <div v-if="!selfHosted" class="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-200 dark:border-gray-700">
       <h2 class="font-bold text-sm text-gray-900 dark:text-gray-50 mb-2 flex items-center gap-1.5">
         <span class="text-base">💳</span> Subscription (Organization)
       </h2>
@@ -240,7 +240,7 @@ import { seedData } from '../utils/seed';
 import { useModal } from '../composables/useModal';
 import ModalDialog from '../components/ModalDialog.vue';
 import { useTheme } from '../composables/useTheme';
-import { API_BASE_URL, CONSOLE_BASE_URL } from '../config';
+import { API_BASE_URL, CONSOLE_BASE_URL, getRuntimeConfig } from '../config';
 
 // Desktop console URL for billing (billing is managed on desktop only)
 const consoleBillingUrl = CONSOLE_BASE_URL;
@@ -249,6 +249,7 @@ const { modal, confirm: showConfirm, alert: showAlert } = useModal();
 const { theme, toggleTheme } = useTheme();
 const router = useRouter();
 const { session, clearSession, refreshSession } = useSession();
+const selfHosted = ref(false);
 
 const isTrialExpired = computed(() => {
    if (!session.value) return false;
@@ -285,6 +286,11 @@ const refresh = async () => {
 };
 
 onMounted(async () => {
+  try {
+    selfHosted.value = (await getRuntimeConfig()).selfHosted === true;
+  } catch (error) {
+    console.error('Failed to load app config', error);
+  }
   await refresh();
 });
 

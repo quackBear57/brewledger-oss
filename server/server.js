@@ -30,6 +30,9 @@ function createApp(config = {}) {
   app.stripe = stripeClient;
 
   app.use(cors());
+  app.get('/api/config', (req, res) => {
+    res.json({ selfHosted: process.env.SELF_HOSTED?.toLowerCase() === 'true' });
+  });
 
   // Single Stripe price ID for subscription (used by checkout and webhook)
   const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || '';

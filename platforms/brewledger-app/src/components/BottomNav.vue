@@ -33,18 +33,29 @@
 </template>
 
 <script setup>
+import { onMounted, ref, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSession } from '../composables/useSession';
-import { computed } from 'vue';
+import { getRuntimeConfig } from '../config';
 
 const route = useRoute();
 const { session } = useSession();
+const selfHosted = ref(false);
+
+onMounted(async () => {
+  try {
+    selfHosted.value = (await getRuntimeConfig()).selfHosted === true;
+  } catch (error) {
+    console.error('Failed to load app config', error);
+  }
+});
 
 const isActive = (path) => {
   return route.path.startsWith(path);
 };
 
 const isTrialExpired = computed(() => {
+   if (selfHosted.value) return false;
    if (!session.value) return false;
    if (session.value.subscriptionStatus === 'active') return false;
    if (session.value.subscriptionStatus === 'cancelled') return true;

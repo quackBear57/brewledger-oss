@@ -56,7 +56,7 @@
 
     <!-- Trial banner: X days remaining – clickable, goes to Settings → Billing -->
     <router-link
-      v-if="trialDaysRemaining !== null && trialDaysRemaining >= 0 && isTrialing"
+      v-if="!selfHosted && trialDaysRemaining !== null && trialDaysRemaining >= 0 && isTrialing"
       to="/settings?tab=billing"
       class="mb-6 rounded-xl border border-neutral-200 dark:border-stone-600 bg-neutral-50 dark:bg-stone-800/50 p-4 flex items-center justify-between gap-4 no-underline text-inherit hover:bg-neutral-100/80 dark:hover:bg-stone-800 transition-colors cursor-pointer block"
     >
@@ -460,8 +460,10 @@ import { ServingReportsService } from '../services/ServingReportsService'
 import { useSync } from '../composables/useSync'
 import { SyncService } from '../services/SyncService'
 import { AuthService } from '../services/AuthService'
+import { getRuntimeConfig } from '../config'
 const loading = ref(true)
 const session = ref(null)
+const selfHosted = ref(false)
 const trialDaysRemaining = ref(null)
 const isTrialing = ref(false)
 const loadingData = ref(false) // Prevent concurrent loads
@@ -757,6 +759,7 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 
 const updateTrialFromSession = () => {
+  if (selfHosted.value) return
   const s = session.value
   if (!s) return
   if (s.subscriptionStatus === 'trialing' && s.trialEndsAt) {
@@ -773,6 +776,11 @@ const updateTrialFromSession = () => {
 }
 
 onMounted(async () => {
+  try {
+    selfHosted.value = (await getRuntimeConfig()).selfHosted === true
+  } catch (error) {
+    console.error('Failed to load app config', error)
+  }
   session.value = await AuthService.getSession()
   bannerDismissed.value = isBannerDismissed()
   updateTrialFromSession()
