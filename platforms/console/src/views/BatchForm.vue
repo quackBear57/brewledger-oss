@@ -12,13 +12,17 @@
           <input v-model="form.batch_date" type="date" required class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" />
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-200 mb-2">Volume unit</label>
             <input v-model="form.planned_volume_unit" type="text" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="bbl" />
           </div>
+          <div>
+            <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-200 mb-2">Pre-boil volume</label>
+            <input v-model.number="form.pre_boil_volume" type="number" min="0" step="any" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" :placeholder="`Optional (${form.planned_volume_unit || 'volume unit'})`" />
+          </div>
           <div class="flex items-end">
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">Total volume = sum of vessel volumes below.</p>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">Batch volume = sum of vessel volumes below.</p>
           </div>
         </div>
 
@@ -38,6 +42,11 @@
             <option v-for="r in recipes" :key="r.id" :value="r.id">{{ r.name }}</option>
           </select>
           <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-2">Selecting a recipe will prepare the inventory checklist.</p>
+          <div v-if="selectedRecipe" class="mt-3 rounded-lg bg-neutral-50 dark:bg-neutral-900/50 p-3 text-sm text-neutral-700 dark:text-neutral-300">
+            <div class="font-semibold">{{ selectedRecipe.style || selectedRecipe.beer_style || selectedRecipe.name }}</div>
+            <div class="mt-1">Target OG {{ selectedRecipe.target_og ?? '—' }} · FG {{ selectedRecipe.target_fg ?? '—' }} · ABV {{ selectedRecipe.target_abv != null ? `${selectedRecipe.target_abv}%` : '—' }}</div>
+            <div v-if="selectedRecipe.pre_boil_volume != null">Recipe pre-boil: {{ selectedRecipe.pre_boil_volume }} {{ selectedRecipe.base_volume_unit || form.planned_volume_unit }}</div>
+          </div>
         </div>
 
         <div v-if="form.recipe_id && checklist.length > 0" class="mt-4 bg-primary-50 dark:bg-primary-900/20 p-4 rounded-xl border border-primary-100 dark:border-primary-800">
@@ -123,6 +132,7 @@ const form = reactive({
   batch_date: dayjs().format('YYYY-MM-DD'),
   recipe_id: null,
   planned_volume_unit: 'bbl',
+  pre_boil_volume: null,
   status: 'PLANNED',
   milestone_template_id: null,
   splits: [{ vessel_id: null, current_volume: null }]
@@ -132,6 +142,8 @@ const totalVolume = computed(() => {
   const sum = form.splits.reduce((s, row) => s + (Number(row.current_volume) || 0), 0)
   return sum > 0 ? sum : null
 })
+
+const selectedRecipe = computed(() => recipes.value.find(recipe => recipe.id === form.recipe_id) || null)
 
 // Exclude serving tanks only; fermenters/brites with location_id are allowed for batch assignment
 const vesselsForBatch = computed(() =>
@@ -150,8 +162,10 @@ function removeSplit(idx) {
 }
 
 watch(() => form.recipe_id, async (newId) => {
+  const recipe = recipes.value.find(x => x.id === newId)
+  form.pre_boil_volume = recipe?.pre_boil_volume ?? null
   if (newId) {
-    const r = recipes.value.find(x => x.id === newId)
+    const r = recipe
     if (r && r.base_volume) {
       form.planned_volume_unit = r.base_volume_unit || form.planned_volume_unit
       if (form.splits.length === 1 && !form.splits[0].current_volume) form.splits[0].current_volume = r.base_volume
@@ -164,8 +178,15 @@ watch(() => form.recipe_id, async (newId) => {
       acc[e.item_id] = (acc[e.item_id] || 0) + e.quantity
       return acc
     }, {})
-    checklist.value = (recipeItems || []).map(ri => {
-      const required = Number(ri.quantity) || 0
+    const ingredientTotals = new Map()
+    for (const ri of recipeItems || []) {
+      const key = `${ri.item_id}::${ri.unit || ''}`
+      const total = ingredientTotals.get(key) || { item_id: ri.item_id, unit: ri.unit || '', required: 0 }
+      total.required += Number(ri.quantity) || 0
+      ingredientTotals.set(key, total)
+    }
+    checklist.value = [...ingredientTotals.values()].map(ri => {
+      const required = ri.required
       const onHand = byItem[ri.item_id] || 0
       return {
         itemId: ri.item_id,
@@ -203,6 +224,7 @@ const save = async () => {
       name: form.name,
       batch_date: form.batch_date,
       planned_volume_unit: form.planned_volume_unit,
+      pre_boil_volume: form.pre_boil_volume,
       status: form.status,
       milestone_template_id: form.milestone_template_id,
       total_theoretical_volume: totalTheoreticalVolume,

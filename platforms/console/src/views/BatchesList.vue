@@ -70,6 +70,9 @@
                 <i class="ri-flask-line" aria-hidden="true"></i>
                 {{ totalVolume(batch) }} {{ batch.planned_volume_unit || 'L' }}
               </span>
+              <span v-if="batch.pre_boil_volume != null" class="meta-pill text-[11px]">
+                Pre-boil {{ batch.pre_boil_volume }} {{ batch.planned_volume_unit || 'L' }}
+              </span>
             </div>
           </div>
           <span :class="getStatusClass(batch.status)" class="shrink-0 px-2 py-1 rounded-md text-xs font-medium">
@@ -142,6 +145,9 @@
               >
                 <i class="ri-flask-line" aria-hidden="true"></i>
                 {{ totalVolume(batch) }} {{ batch.planned_volume_unit || 'L' }}
+              </span>
+              <span v-if="batch.pre_boil_volume != null" class="meta-pill text-[11px]">
+                Pre-boil {{ batch.pre_boil_volume }} {{ batch.planned_volume_unit || 'L' }}
               </span>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-300">
                 <i class="ri-check-double-line" aria-hidden="true"></i>
