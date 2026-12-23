@@ -23,10 +23,17 @@
           <div>
             <h3 class="font-bold text-sm text-gray-900 dark:text-gray-50">{{ recipe.name }}</h3>
             <p v-if="recipe.description" class="text-gray-500 dark:text-gray-400 text-xs mt-0.5 line-clamp-2">{{ recipe.description }}</p>
+            <p v-if="recipe.style || recipe.beer_style" class="text-xs text-gray-600 dark:text-gray-300 mt-1">{{ recipe.style || recipe.beer_style }}</p>
+            <p v-if="recipe.target_og != null || recipe.target_fg != null || recipe.target_abv != null" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              OG {{ recipe.target_og ?? '—' }} · FG {{ recipe.target_fg ?? '—' }} · ABV {{ recipe.target_abv != null ? `${recipe.target_abv}%` : '—' }}
+            </p>
             
             <div class="flex items-center gap-2 mt-2">
-              <div v-if="recipe.base_volume" class="bg-pink-50 dark:bg-pink-900/30 text-pink-700 px-1.5 py-0.5 rounded text-xs">
-                Vol: {{ recipe.base_volume }} {{ recipe.base_volume_unit }}
+              <div v-if="recipe.base_volume != null" class="bg-pink-50 dark:bg-pink-900/30 text-pink-700 px-1.5 py-0.5 rounded text-xs">
+                Batch: {{ recipe.base_volume }} {{ recipe.base_volume_unit }}
+              </div>
+              <div v-if="recipe.pre_boil_volume != null" class="bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-1.5 py-0.5 rounded text-xs">
+                Pre-boil: {{ recipe.pre_boil_volume }} {{ recipe.base_volume_unit }}
               </div>
               <div class="text-xs text-gray-400 dark:text-gray-300">
                 {{ recipe.itemCount }} ingredients

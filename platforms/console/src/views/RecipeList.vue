@@ -31,6 +31,7 @@
           <thead>
             <tr>
               <th>Name</th>
+              <th>Style & targets</th>
               <th>Description</th>
               <th>Base volume</th>
               <th>Ingredients</th>
@@ -40,10 +41,17 @@
           <tbody>
             <tr v-for="r in sortedRecipes" :key="r.id" class="border-b border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
               <td class="font-semibold text-neutral-900 dark:text-neutral-100">{{ r.name }}</td>
+              <td class="text-neutral-600 dark:text-neutral-400">
+                <div>{{ r.style || r.beer_style || '—' }}</div>
+                <div v-if="r.target_og != null || r.target_fg != null || r.target_abv != null" class="text-xs">
+                  OG {{ r.target_og ?? '—' }} · FG {{ r.target_fg ?? '—' }} · ABV {{ r.target_abv != null ? `${r.target_abv}%` : '—' }}
+                </div>
+              </td>
               <td class="text-neutral-600 dark:text-neutral-400 max-w-xs truncate">{{ r.description || '—' }}</td>
               <td class="text-neutral-600 dark:text-neutral-400">
-                <span v-if="r.base_volume != null && r.base_volume !== ''">{{ r.base_volume }} {{ r.base_volume_unit || '' }}</span>
-                <span v-else>—</span>
+                <div v-if="r.base_volume != null && r.base_volume !== ''">Batch: {{ r.base_volume }} {{ r.base_volume_unit || '' }}</div>
+                <div v-else>Batch: —</div>
+                <div v-if="r.pre_boil_volume != null && r.pre_boil_volume !== ''" class="text-xs">Pre-boil: {{ r.pre_boil_volume }} {{ r.base_volume_unit || '' }}</div>
               </td>
               <td class="text-neutral-600 dark:text-neutral-400">{{ r.itemCount }} item(s)</td>
               <td class="text-right">
@@ -88,7 +96,8 @@ const filteredRecipes = computed(() => {
   const term = search.value.toLowerCase()
   return recipes.value.filter(r =>
     (r.name && r.name.toLowerCase().includes(term)) ||
-    (r.description && r.description.toLowerCase().includes(term))
+    (r.description && r.description.toLowerCase().includes(term)) ||
+    ((r.style || r.beer_style) && (r.style || r.beer_style).toLowerCase().includes(term))
   )
 })
 

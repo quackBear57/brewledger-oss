@@ -35,6 +35,50 @@
         </div>
       </header>
 
+      <section v-if="batch.recipe_id" class="card mb-6">
+        <div class="card-header">
+          <h2 class="text-lg font-bold text-neutral-900 dark:text-stone-100 heading-refined">Recipe details</h2>
+        </div>
+        <div class="card-body space-y-4">
+          <div v-if="recipeDetails">
+            <div class="font-semibold text-neutral-900 dark:text-neutral-100">{{ recipeDetails.name }}</div>
+            <div class="text-sm text-neutral-600 dark:text-neutral-400">{{ recipeDetails.style || recipeDetails.beer_style || 'Beer style not specified' }}</div>
+            <div class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Pre-boil</span>{{ batch.pre_boil_volume ?? recipeDetails.pre_boil_volume ?? '—' }} {{ batch.planned_volume_unit || recipeDetails.base_volume_unit || '' }}</div>
+              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target OG</span>{{ recipeDetails.target_og ?? '—' }}</div>
+              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target FG</span>{{ recipeDetails.target_fg ?? '—' }}</div>
+              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target ABV</span>{{ recipeDetails.target_abv != null ? `${recipeDetails.target_abv}%` : '—' }}</div>
+            </div>
+            <p v-if="recipeDetails.description" class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{{ recipeDetails.description }}</p>
+          </div>
+          <p v-else class="text-sm text-neutral-500 dark:text-neutral-400">The linked recipe is unavailable.</p>
+
+          <div v-if="recipeIngredientTotals.length">
+            <h3 class="font-semibold text-neutral-800 dark:text-neutral-200 mb-2">Ingredient totals</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <div v-for="total in recipeIngredientTotals" :key="`${total.item_id}-${total.unit}`" class="flex justify-between gap-3">
+                <span>{{ getRecipeItemName(total.item_id) }}</span><span class="font-mono">{{ total.quantity }} {{ total.unit }}</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="recipeIngredients.length">
+            <h3 class="font-semibold text-neutral-800 dark:text-neutral-200 mb-2">Addition schedule</h3>
+            <div class="space-y-2">
+              <div v-for="(ingredient, index) in recipeIngredients" :key="ingredient.id || index" class="flex justify-between gap-3 text-sm">
+                <span>{{ getRecipeItemName(ingredient.item_id) }}<span v-if="ingredient.addition_time" class="text-neutral-500 dark:text-neutral-400"> · {{ ingredient.addition_time }}</span></span>
+                <span class="font-mono whitespace-nowrap">{{ ingredient.quantity }} {{ ingredient.unit }}</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="recipeSteps.length">
+            <h3 class="font-semibold text-neutral-800 dark:text-neutral-200 mb-2">Brewing steps</h3>
+            <ol class="list-decimal list-inside space-y-1 text-sm text-neutral-700 dark:text-neutral-300">
+              <li v-for="(step, index) in recipeSteps" :key="index">{{ step }}</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
       <!-- Actions toolbar: primary + secondary -->
       <div class="flex flex-wrap items-center gap-2 mb-6">
         <button @click="openReadingModal" class="btn btn-primary inline-flex items-center gap-2">
@@ -781,6 +825,21 @@ const categories = ref([])
 const milestones = ref([])
 const costSummary = ref(null)
 const batchLedgerEntries = ref([])
+const recipeDetails = ref(null)
+const recipeIngredients = ref([])
+
+const recipeSteps = computed(() => (recipeDetails.value?.steps || '').split(/\r?\n/).map(step => step.trim()).filter(Boolean))
+const recipeIngredientTotals = computed(() => {
+  const totals = new Map()
+  for (const ingredient of recipeIngredients.value) {
+    const key = `${ingredient.item_id}::${ingredient.unit || ''}`
+    const total = totals.get(key) || { item_id: ingredient.item_id, unit: ingredient.unit || '', quantity: 0 }
+    total.quantity += Number(ingredient.quantity) || 0
+    totals.set(key, total)
+  }
+  return [...totals.values()]
+})
+const getRecipeItemName = (itemId) => items.value.find(item => item.id === itemId)?.name || 'Unknown ingredient'
 
 // Recipe consumption tracking
 const recipeConsumption = ref({
@@ -1039,8 +1098,16 @@ const loadRecipeConsumptionStatus = async () => {
       consumedByItem[entry.item_id] += Math.abs(entry.quantity)
     })
 
-    const itemStatus = recipeItems.map(item => {
-      const required = Number(item.quantity) || 0
+    const requiredByItem = new Map()
+    for (const item of recipeItems) {
+      const key = `${item.item_id}::${item.unit || ''}`
+      const current = requiredByItem.get(key) || { item_id: item.item_id, required: 0 }
+      current.required += Number(item.quantity) || 0
+      requiredByItem.set(key, current)
+    }
+
+    const itemStatus = [...requiredByItem.values()].map(item => {
+      const required = item.required
       const consumed = consumedByItem[item.item_id] || 0
       return {
         itemId: item.item_id,
@@ -1180,6 +1247,15 @@ const loadData = async () => {
     locations.value = locsList
     categories.value = catsList
     milestones.value = milestonesList
+    if (batch.value.recipe_id) {
+      [recipeDetails.value, recipeIngredients.value] = await Promise.all([
+        RecipeRepository.getById(batch.value.recipe_id),
+        RecipeRepository.getItems(batch.value.recipe_id)
+      ])
+    } else {
+      recipeDetails.value = null
+      recipeIngredients.value = []
+    }
     batchLedgerEntries.value = await LedgerRepository.getEntries({ batch_id: id })
     await refreshVolumeSnapshots()
     await refreshTransfers()

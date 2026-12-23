@@ -28,9 +28,39 @@
           </div>
         </div>
 
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+          <div>
+            <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Beer style</label>
+            <input v-model="form.style" type="text" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. Pale Ale, Wheat, IPA" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Pre-boil volume</label>
+            <div class="flex gap-2">
+              <input v-model.number="form.pre_boil_volume" type="number" min="0" step="any" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="Optional" />
+              <span class="self-center text-sm text-neutral-500 dark:text-neutral-400">{{ form.base_volume_unit || 'volume unit' }}</span>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Target OG</label>
+            <input v-model.number="form.target_og" type="number" min="0" step="0.001" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 1.050" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Target FG</label>
+            <input v-model.number="form.target_fg" type="number" min="0" step="0.001" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 1.010" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Target ABV (%)</label>
+            <input v-model.number="form.target_abv" type="number" min="0" step="0.1" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 5.2" />
+          </div>
+        </div>
+
         <div>
           <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Description</label>
           <textarea v-model="form.description" class="w-full max-w-md px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none text-sm" rows="2" placeholder="Optional notes..."></textarea>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Brewing steps</label>
+          <textarea v-model="form.steps" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none text-sm" rows="6" placeholder="Add one step per line..."></textarea>
         </div>
       </div>
 
@@ -53,6 +83,7 @@
                 <th>Item</th>
                 <th>Quantity</th>
                 <th>Unit</th>
+                <th>Addition</th>
                 <th class="w-16"></th>
               </tr>
             </thead>
@@ -61,12 +92,22 @@
                 <td class="font-medium text-neutral-900 dark:text-neutral-100">{{ getItemName(item.item_id) }}</td>
                 <td class="text-neutral-600 dark:text-neutral-400 font-mono">{{ item.quantity }}</td>
                 <td class="text-neutral-600 dark:text-neutral-400">{{ item.unit || '—' }}</td>
+                <td class="text-neutral-600 dark:text-neutral-400">{{ item.addition_time || '—' }}</td>
                 <td>
                   <button type="button" @click="removeItem(index)" class="p-1 text-danger-600 dark:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded" aria-label="Remove ingredient">×</button>
                 </td>
               </tr>
             </tbody>
           </table>
+          <div class="mt-4 max-w-lg">
+            <h3 class="text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Ingredient totals</h3>
+            <ul class="space-y-1 text-sm text-neutral-600 dark:text-neutral-400">
+              <li v-for="total in ingredientTotals" :key="`${total.item_id}-${total.unit}`" class="flex justify-between gap-4">
+                <span>{{ getItemName(total.item_id) }}</span>
+                <span class="font-mono">{{ total.quantity }} {{ total.unit }}</span>
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
 
@@ -97,6 +138,10 @@
             <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Unit</label>
             <input v-model="newItem.unit" type="text" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. lb" />
           </div>
+          <div>
+            <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Addition timing</label>
+            <input v-model="newItem.addition_time" type="text" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 60 min boil, whirlpool, dry hop" />
+          </div>
         </div>
 
         <div class="flex gap-3 justify-end mt-6">
@@ -126,14 +171,32 @@ const form = reactive({
   name: '',
   base_volume: null,
   base_volume_unit: '',
+  pre_boil_volume: null,
+  style: '',
+  target_og: null,
+  target_fg: null,
+  target_abv: null,
   description: '',
+  steps: '',
   items: []
 })
 
 const newItem = reactive({
   item_id: '',
   quantity: '',
-  unit: ''
+  unit: '',
+  addition_time: ''
+})
+
+const ingredientTotals = computed(() => {
+  const totals = new Map()
+  for (const item of form.items) {
+    const key = `${item.item_id}::${item.unit || ''}`
+    const total = totals.get(key) || { item_id: item.item_id, unit: item.unit || '', quantity: 0 }
+    total.quantity += Number(item.quantity) || 0
+    totals.set(key, total)
+  }
+  return [...totals.values()]
 })
 
 const availableItems = computed(() => {
@@ -156,12 +219,13 @@ function openItemModal() {
   newItem.item_id = ''
   newItem.quantity = ''
   newItem.unit = ''
+  newItem.addition_time = ''
   showItemModal.value = true
 }
 
 function addItem() {
   if (newItem.item_id && newItem.quantity !== '' && newItem.quantity != null) {
-    form.items.push({ item_id: newItem.item_id, quantity: newItem.quantity, unit: newItem.unit || '' })
+    form.items.push({ item_id: newItem.item_id, quantity: newItem.quantity, unit: newItem.unit || '', addition_time: newItem.addition_time.trim() })
     showItemModal.value = false
   }
 }
@@ -179,12 +243,19 @@ onMounted(async () => {
       form.name = recipe.name ?? ''
       form.base_volume = recipe.base_volume ?? null
       form.base_volume_unit = recipe.base_volume_unit ?? ''
+      form.pre_boil_volume = recipe.pre_boil_volume ?? null
+      form.style = recipe.style ?? recipe.beer_style ?? ''
+      form.target_og = recipe.target_og ?? null
+      form.target_fg = recipe.target_fg ?? null
+      form.target_abv = recipe.target_abv ?? null
       form.description = recipe.description ?? ''
+      form.steps = recipe.steps ?? ''
       const items = await RecipeRepository.getItems(recipe.id)
       form.items = items.map(i => ({
         item_id: i.item_id,
         quantity: i.quantity,
-        unit: i.unit ?? ''
+        unit: i.unit ?? '',
+        addition_time: i.addition_time ?? ''
       }))
     }
   }
@@ -199,14 +270,26 @@ async function save() {
         name: form.name,
         base_volume: form.base_volume,
         base_volume_unit: form.base_volume_unit,
-        description: form.description
+        pre_boil_volume: form.pre_boil_volume,
+        style: form.style,
+        target_og: form.target_og,
+        target_fg: form.target_fg,
+        target_abv: form.target_abv,
+        description: form.description,
+        steps: form.steps
       }, form.items)
     } else {
       await RecipeRepository.create({
         name: form.name,
         base_volume: form.base_volume,
         base_volume_unit: form.base_volume_unit,
-        description: form.description
+        pre_boil_volume: form.pre_boil_volume,
+        style: form.style,
+        target_og: form.target_og,
+        target_fg: form.target_fg,
+        target_abv: form.target_abv,
+        description: form.description,
+        steps: form.steps
       }, form.items)
     }
     SyncService.sync()

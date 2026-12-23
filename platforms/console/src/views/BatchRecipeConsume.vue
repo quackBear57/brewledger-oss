@@ -102,7 +102,14 @@ const loadData = async () => {
     existingConsumes.value = ledgerEntries.filter(e => e.type === 'CONSUME' && !e.reversed)
     batch.value = batchData
     recipe.value = recipeData
-    items.value = itemsData
+    const groupedItems = new Map()
+    for (const item of itemsData) {
+      const key = `${item.item_id}::${item.unit || ''}`
+      const grouped = groupedItems.get(key) || { ...item, id: key, quantity: 0 }
+      grouped.quantity += Number(item.quantity) || 0
+      groupedItems.set(key, grouped)
+    }
+    items.value = [...groupedItems.values()]
     allItems.value = itemsList
     allLocations.value = locsList
     vessels.value = vesselsList || []

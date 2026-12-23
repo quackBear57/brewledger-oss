@@ -26,6 +26,9 @@
                   <span v-if="(batch.total_theoretical_volume ?? batch.planned_volume) != null">
                     · {{ batch.total_theoretical_volume ?? batch.planned_volume }} {{ batch.planned_volume_unit || 'L' }}
                   </span>
+                  <span v-if="batch.pre_boil_volume != null">
+                    · Pre-boil {{ batch.pre_boil_volume }} {{ batch.planned_volume_unit || 'L' }}
+                  </span>
                   <template v-if="batch.vesselSummaries?.length">
                     · <span v-for="(s, i) in batch.vesselSummaries" :key="i">
                       {{ s.vesselName }}{{ s.current_volume != null ? ` (${s.current_volume})` : '' }}{{ i < batch.vesselSummaries.length - 1 ? ', ' : '' }}
@@ -54,6 +57,9 @@
                   <span>{{ formatDate(batch.batch_date) }}</span>
                   <span v-if="(batch.total_theoretical_volume ?? batch.planned_volume) != null">
                     · {{ batch.total_theoretical_volume ?? batch.planned_volume }} {{ batch.planned_volume_unit || 'L' }}
+                  </span>
+                  <span v-if="batch.pre_boil_volume != null">
+                    · Pre-boil {{ batch.pre_boil_volume }} {{ batch.planned_volume_unit || 'L' }}
                   </span>
                   <span class="text-green-600 dark:text-green-400 font-medium">· Production complete</span>
                   <template v-if="batch.vesselSummaries?.length">

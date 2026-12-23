@@ -21,10 +21,12 @@
             <label class="block text-sm font-bold text-gray-700 dark:text-gray-200 mb-2 uppercase tracking-wide">Volume unit</label>
             <input v-model="form.planned_volume_unit" type="text" class="w-full p-4 border border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-900 focus:bg-white focus:ring-2 focus:ring-purple-500 outline-none transition-all" placeholder="bbl">
           </div>
-          <div class="flex items-end">
-            <p class="text-sm text-gray-500 dark:text-gray-400">Total volume = sum of vessel volumes below.</p>
+          <div>
+            <label class="block text-sm font-bold text-gray-700 dark:text-gray-200 mb-2 uppercase tracking-wide">Pre-boil volume</label>
+            <input v-model.number="form.pre_boil_volume" type="number" min="0" step="any" class="w-full p-4 border border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-900 focus:bg-white focus:ring-2 focus:ring-purple-500 outline-none transition-all" :placeholder="`Optional (${form.planned_volume_unit || 'volume unit'})`">
           </div>
         </div>
+        <p class="text-sm text-gray-500 dark:text-gray-400">Batch volume = sum of vessel volumes below.</p>
 
         <!-- Milestone Template -->
         <div class="pt-2 border-t border-gray-100 dark:border-gray-700">
@@ -50,6 +52,11 @@
             <div class="absolute inset-y-0 right-4 flex items-center pointer-events-none text-gray-500 dark:text-gray-400">▼</div>
           </div>
           <p class="text-xs text-gray-400 dark:text-gray-300 mt-2 ml-1">Selecting a recipe will prepare the inventory checklist.</p>
+          <div v-if="selectedRecipe" class="mt-3 rounded-xl bg-gray-50 dark:bg-gray-900 p-3 text-sm text-gray-700 dark:text-gray-300">
+            <div class="font-semibold">{{ selectedRecipe.style || selectedRecipe.beer_style || selectedRecipe.name }}</div>
+            <div class="mt-1">Target OG {{ selectedRecipe.target_og ?? '—' }} · FG {{ selectedRecipe.target_fg ?? '—' }} · ABV {{ selectedRecipe.target_abv != null ? `${selectedRecipe.target_abv}%` : '—' }}</div>
+            <div v-if="selectedRecipe.pre_boil_volume != null">Recipe pre-boil: {{ selectedRecipe.pre_boil_volume }} {{ selectedRecipe.base_volume_unit || form.planned_volume_unit }}</div>
+          </div>
         </div>
 
         <!-- Brew Readiness Gate -->
@@ -186,6 +193,7 @@ const form = reactive({
   batch_date: dayjs().format('YYYY-MM-DD'),
   recipe_id: null,
   planned_volume_unit: 'bbl',
+  pre_boil_volume: null,
   status: 'PLANNED',
   milestone_template_id: null,
   splits: [{ vessel_id: null, current_volume: null }]
@@ -195,6 +203,8 @@ const totalVolume = computed(() => {
   const sum = form.splits.reduce((s, row) => s + (Number(row.current_volume) || 0), 0);
   return sum > 0 ? sum : null;
 });
+
+const selectedRecipe = computed(() => recipes.value.find(recipe => recipe.id === form.recipe_id) || null);
 
 // Exclude serving tanks (vessels with a linked location); new batches cannot be assigned to serving tanks
 const vesselsForBatch = computed(() =>
@@ -219,6 +229,9 @@ watch(() => form.recipe_id, (newId) => {
         form.splits[0].current_volume = r.base_volume;
       }
     }
+    form.pre_boil_volume = r?.pre_boil_volume ?? null;
+  } else {
+    form.pre_boil_volume = null;
   }
 });
 
@@ -244,6 +257,7 @@ const save = async () => {
       name: form.name,
       batch_date: form.batch_date,
       planned_volume_unit: form.planned_volume_unit,
+      pre_boil_volume: form.pre_boil_volume,
       status: form.status,
       milestone_template_id: form.milestone_template_id,
       total_theoretical_volume: totalTheoreticalVolume,
