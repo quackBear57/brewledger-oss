@@ -1,6 +1,11 @@
 import { db } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthService } from '../services/AuthService';
+import { toRaw } from 'vue';
+
+const toPlainSteps = (steps) => Array.isArray(steps)
+  ? Array.from(toRaw(steps), step => String(step))
+  : (steps ?? '');
 
 const getContext = async () => {
   const session = await AuthService.getSession();
@@ -40,6 +45,7 @@ export const RecipeRepository = {
     const recipeId = uuidv4();
     const newRecipe = {
       ...recipe,
+      steps: toPlainSteps(recipe.steps),
       id: recipeId,
       org_id: orgId,
       created_at: now,
@@ -76,6 +82,7 @@ export const RecipeRepository = {
     const currentRecipe = await this.getById(id);
     const updatedRecipe = {
       ...recipeUpdates,
+      ...(Object.hasOwn(recipeUpdates, 'steps') ? { steps: toPlainSteps(recipeUpdates.steps) } : {}),
       updated_at: now,
       sync_status: 'pending',
       version: (currentRecipe && currentRecipe.version ? currentRecipe.version : 0) + 1
