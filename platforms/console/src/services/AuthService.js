@@ -54,7 +54,8 @@ export const AuthService = {
     localStorage.setItem('orgId', session.orgId);
     localStorage.setItem('userId', session.userId);
     localStorage.setItem('orgName', session.orgName);
-    openDatabaseFor(session.orgId, session.userId);
+    // Finish creating it before moving on; see onDevice in db.js
+    await openDatabaseFor(session.orgId, session.userId).open();
     if (session.maxLocations) localStorage.setItem('maxLocations', session.maxLocations);
     if (session.userName) localStorage.setItem('userName', session.userName);
     if (session.role) localStorage.setItem('userRole', session.role);
