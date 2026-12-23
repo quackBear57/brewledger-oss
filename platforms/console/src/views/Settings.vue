@@ -1,7 +1,7 @@
 <template>
   <div class="desktop-container">
     <!-- Subscription Status Banner -->
-    <div v-if="subscriptionStatus && (subscriptionStatus.isExpired || subscriptionStatus.isCancelled)" class="mb-8 bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-700 rounded-xl p-6">
+    <div v-if="!selfHosted && subscriptionStatus && (subscriptionStatus.isExpired || subscriptionStatus.isCancelled)" class="mb-8 bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-700 rounded-xl p-6">
       <div class="flex items-start gap-4">
         <div class="p-2 rounded-lg bg-warning-100 dark:bg-warning-900/30">
           <i class="ri-error-warning-line text-xl text-warning-600 dark:text-warning-400" aria-hidden="true"></i>
@@ -49,7 +49,7 @@
         <!-- General Settings -->
         <div v-if="activeTab === 'general'" class="space-y-8">
           <!-- Subscription Info -->
-          <div v-if="subscriptionStatus" class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
+          <div v-if="!selfHosted && subscriptionStatus" class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
             <h3 class="text-xl font-bold text-neutral-900 dark:text-stone-100 mb-6">Subscription</h3>
             <div class="space-y-4">
               <div class="flex items-center justify-between">
@@ -171,7 +171,7 @@
         </div>
 
         <!-- Billing -->
-        <div v-if="activeTab === 'billing'" class="space-y-8">
+        <div v-if="!selfHosted && activeTab === 'billing'" class="space-y-8">
           <div class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
             <h3 class="text-xl font-bold text-neutral-900 dark:text-stone-100 mb-6">Subscription & Billing</h3>
 
@@ -378,7 +378,7 @@
 import { ref, onMounted, computed, watch, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
-import { API_BASE_URL } from '../config'
+import { API_BASE_URL, getRuntimeConfig } from '../config'
 import { useSession } from '../composables/useSession'
 import { SyncService } from '../services/SyncService'
 import { AuthService } from '../services/AuthService'
@@ -450,6 +450,7 @@ const billingSuccess = ref(false)
 const billingLoading = ref(false)
 const billingConfirmAttempted = ref(false)
 const isPaidSubscriber = computed(() => session.value?.subscriptionStatus === 'active')
+const selfHosted = ref(false)
 
 // Locations (TTB stage)
 const locationsList = ref([])
@@ -497,19 +498,20 @@ const toggleTheme = () => {
 }
 
 // Settings tabs – valid tab ids for URL sync
-const settingsTabs = ref([
+const settingsTabs = computed(() => [
   { id: 'general', name: 'General', iconClass: 'ri-settings-3-line' },
-  { id: 'billing', name: 'Billing', iconClass: 'ri-bank-card-line' },
+  ...(!selfHosted.value ? [{ id: 'billing', name: 'Billing', iconClass: 'ri-bank-card-line' }] : []),
   { id: 'brewery', name: 'Brewery Information', iconClass: 'ri-building-line' },
   { id: 'locations', name: 'Locations & TTB stage', iconClass: 'ri-map-pin-line' },
   { id: 'milestones', name: 'Milestone Templates', iconClass: 'ri-file-list-3-line' },
   { id: 'users', name: 'User Management', iconClass: 'ri-team-line' },
 ])
-const validTabIds = new Set(settingsTabs.value.map((t) => t.id))
+const validTabIds = new Set(['general', 'billing', 'brewery', 'locations', 'milestones', 'users'])
 
 // Initialize activeTab from route query (?tab=brewery) so TTB Form "Update Brewery Information" lands on Brewery tab
 function getTabFromRoute() {
   const tab = route.query.tab
+  if (selfHosted.value && tab === 'billing') return 'general'
   return tab && validTabIds.has(tab) ? tab : 'general'
 }
 const activeTab = ref(getTabFromRoute())
@@ -588,6 +590,12 @@ async function confirmBillingSession(sessionId) {
 
 // Initialize theme and load locations/users when on relevant tab (must be after activeTab is declared)
 onMounted(async () => {
+  try {
+    selfHosted.value = (await getRuntimeConfig()).selfHosted === true
+    if (selfHosted.value && activeTab.value === 'billing') setActiveTab('general')
+  } catch (error) {
+    console.error('Failed to load app config', error)
+  }
   if (theme.value === 'dark') {
     document.documentElement.classList.add('dark')
   }
@@ -610,7 +618,11 @@ watch(activeTab, (tab) => {
 
 // Keep activeTab in sync when route query changes (e.g. navigating to /settings?tab=brewery)
 watch(() => route.query.tab, (newTab) => {
-  if (newTab && validTabIds.has(newTab)) activeTab.value = newTab
+  if (selfHosted.value && newTab === 'billing') {
+    activeTab.value = 'general'
+  } else if (newTab && validTabIds.has(newTab)) {
+    activeTab.value = newTab
+  }
 })
 
 // When landing on billing tab with session_id (e.g. from BillingRedirect), confirm subscription once

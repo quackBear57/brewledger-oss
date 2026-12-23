@@ -2,7 +2,7 @@
   <div class="animate-fade-in space-y-3">
 
     <!-- Trial Banner -->
-    <div v-if="trialDaysRemaining !== null && trialDaysRemaining >= 0 && isTrialing" class="animate-slide-up">
+    <div v-if="!selfHosted && trialDaysRemaining !== null && trialDaysRemaining >= 0 && isTrialing" class="animate-slide-up">
       <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg p-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-md bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center flex-shrink-0">
@@ -268,17 +268,24 @@ import { LedgerRepository } from '../repositories/LedgerRepository';
 import { AuthService } from '../services/AuthService';
 import { SyncService } from '../services/SyncService';
 import { ParLevelRepository } from '../repositories/ParLevelRepository';
+import { getRuntimeConfig } from '../config';
 
 const lowStockCount = ref(0);
 const session = ref(null);
+const selfHosted = ref(false);
 const trialDaysRemaining = ref(null);
 const isTrialing = ref(false);
 
 onMounted(async () => {
+  try {
+    selfHosted.value = (await getRuntimeConfig()).selfHosted === true;
+  } catch (error) {
+    console.error('Failed to load app config', error);
+  }
   session.value = await AuthService.getSession();
 
   // Calculate Trial Days
-  if (session.value) {
+  if (session.value && !selfHosted.value) {
       if (session.value.subscriptionStatus === 'trialing' && session.value.trialEndsAt) {
           isTrialing.value = true;
           const end = new Date(session.value.trialEndsAt);

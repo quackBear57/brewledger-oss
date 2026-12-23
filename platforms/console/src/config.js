@@ -7,6 +7,22 @@
 //export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://192.168.0.3:3026/api';
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
+let runtimeConfigPromise;
+
+export function getRuntimeConfig() {
+  if (!runtimeConfigPromise) {
+    runtimeConfigPromise = fetch(`${API_BASE_URL}/config`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Failed to load app config (${response.status})`);
+        return response.json();
+      })
+      .catch((error) => {
+        runtimeConfigPromise = undefined;
+        throw error;
+      });
+  }
+  return runtimeConfigPromise;
+}
 
 // API endpoints
 export const API_ENDPOINTS = {

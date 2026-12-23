@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { AuthService } from "../services/AuthService";
+import { getRuntimeConfig } from "../config";
 import Dashboard from "../views/Dashboard.vue";
 import ItemsList from "../views/ItemsList.vue";
 import ItemForm from "../views/ItemForm.vue";
@@ -89,19 +90,26 @@ router.beforeEach(async (to, from, next) => {
     return next("/");
   }
 
-  const isTrialExpired =
-    session &&
-    (session.subscriptionStatus === "trialing" ||
-      !session.subscriptionStatus) &&
-    session.trialEndsAt &&
-    new Date() > new Date(session.trialEndsAt);
+  if (session) {
+    let selfHosted = false;
+    try {
+      selfHosted = (await getRuntimeConfig()).selfHosted === true;
+    } catch (error) {
+      console.error("Failed to load app config", error);
+    }
 
-  if (
-    session &&
-    (session.subscriptionStatus === "cancelled" || isTrialExpired)
-  ) {
-    if (to.path !== "/settings") {
-      return next("/settings");
+    if (!selfHosted) {
+      const isTrialExpired =
+        (session.subscriptionStatus === "trialing" ||
+          !session.subscriptionStatus) &&
+        session.trialEndsAt &&
+        new Date() > new Date(session.trialEndsAt);
+
+      if (session.subscriptionStatus === "cancelled" || isTrialExpired) {
+        if (to.path !== "/settings") {
+          return next("/settings");
+        }
+      }
     }
   }
 
