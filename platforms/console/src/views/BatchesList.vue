@@ -49,12 +49,12 @@
           In progress ({{ activeBatches.length }})
         </h2>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <router-link
+          <div
             v-for="batch in activeBatches"
             :key="batch.id"
-            :to="`/batches/${batch.id}`"
-            class="card group cursor-pointer hover:shadow-lg transition-all batch-card border-l-4 border-primary-400 dark:border-primary-600"
+            class="card group hover:shadow-lg transition-all batch-card border-l-4 border-primary-400 dark:border-primary-600"
           >
+          <router-link :to="`/batches/${batch.id}`" class="block">
         <div class="flex items-start justify-between gap-4 mb-3">
           <div class="flex-1 min-w-0">
             <h3 class="font-bold text-neutral-900 dark:text-neutral-100 text-lg mb-1 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">{{ batch.name }}</h3>
@@ -115,7 +115,11 @@
             View details <i class="ri-arrow-right-up-line text-sm" aria-hidden="true"></i>
           </span>
         </div>
-      </router-link>
+          </router-link>
+          <div class="flex justify-end mt-3">
+            <button type="button" @click="confirmDelete(batch)" class="text-xs font-medium text-danger-600 dark:text-danger-400 hover:underline" :aria-label="`Delete ${batch.name}`">Delete batch</button>
+          </div>
+          </div>
         </div>
       </section>
 
@@ -125,12 +129,12 @@
           Finished ({{ finishedBatches.length }})
         </h2>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <router-link
+          <div
             v-for="batch in finishedBatches"
             :key="batch.id"
-            :to="`/batches/${batch.id}`"
-            class="card group cursor-pointer hover:shadow-lg transition-all batch-card border-l-4 border-success-400 dark:border-success-600"
+            class="card group hover:shadow-lg transition-all batch-card border-l-4 border-success-400 dark:border-success-600"
           >
+          <router-link :to="`/batches/${batch.id}`" class="block">
         <div class="flex items-start justify-between gap-4 mb-3">
           <div class="flex-1 min-w-0">
             <h3 class="font-bold text-neutral-900 dark:text-neutral-100 text-lg mb-1 group-hover:text-success-600 dark:group-hover:text-success-400 transition-colors">{{ batch.name }}</h3>
@@ -195,12 +199,29 @@
             View details <i class="ri-arrow-right-up-line text-sm" aria-hidden="true"></i>
           </span>
         </div>
-      </router-link>
+          </router-link>
+          <div class="flex justify-end mt-3">
+            <button type="button" @click="confirmDelete(batch)" class="text-xs font-medium text-danger-600 dark:text-danger-400 hover:underline" :aria-label="`Delete ${batch.name}`">Delete batch</button>
+          </div>
+          </div>
         </div>
       </section>
 
       <div v-if="activeBatches.length === 0 && finishedBatches.length === 0" class="card console-empty">
         <p class="text-neutral-500 dark:text-stone-400 text-sm">No batches match your search.</p>
+      </div>
+    </div>
+
+    <div v-if="batchToDelete" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-batch-title">
+      <div class="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 p-6 w-full max-w-sm shadow-xl">
+        <h3 id="delete-batch-title" class="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-2">Delete batch</h3>
+        <p class="text-sm text-neutral-600 dark:text-neutral-400 mb-4">Delete "{{ batchToDelete.name }}"? This hides the batch and releases its vessel assignments. Inventory ledger history is retained.</p>
+        <div class="flex gap-3 justify-end">
+          <button type="button" @click="batchToDelete = null" :disabled="deletingBatch" class="btn btn-secondary">Cancel</button>
+          <button type="button" @click="deleteBatch" :disabled="deletingBatch" class="px-4 py-2 bg-danger-600 text-white rounded-lg font-semibold hover:bg-danger-700 disabled:opacity-50">
+            {{ deletingBatch ? 'Deleting...' : 'Delete batch' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -209,6 +230,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { BatchRepository } from '../repositories/BatchRepository'
+import { SyncService } from '../services/SyncService'
 import { VesselRepository } from '../repositories/VesselRepository'
 import { BatchLocationRepository } from '../repositories/BatchLocationRepository'
 import { LedgerRepository } from '../repositories/LedgerRepository'
@@ -218,6 +240,8 @@ const batches = ref([])
 const productionCompleteBatchIds = ref(new Set())
 const loading = ref(true)
 const search = ref('')
+const batchToDelete = ref(null)
+const deletingBatch = ref(false)
 const { syncTrigger } = useSync()
 
 const loadData = async () => {
@@ -274,6 +298,25 @@ const finishedBatches = computed(() =>
 
 onMounted(loadData)
 watch(syncTrigger, loadData)
+
+function confirmDelete(batch) {
+  batchToDelete.value = batch
+}
+
+async function deleteBatch() {
+  if (!batchToDelete.value || deletingBatch.value) return
+  deletingBatch.value = true
+  try {
+    await BatchRepository.delete(batchToDelete.value.id)
+    await SyncService.sync()
+    batchToDelete.value = null
+    await loadData()
+  } catch (error) {
+    window.alert(`Failed to delete batch: ${error.message || 'Unknown error'}`)
+  } finally {
+    deletingBatch.value = false
+  }
+}
 
 const totalVolume = (batch) => batch.total_theoretical_volume ?? batch.planned_volume ?? null
 

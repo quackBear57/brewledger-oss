@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { BatchRepository } from '../../src/repositories/BatchRepository';
-import { BatchMilestoneRepository } from '../../src/repositories/BatchMilestoneRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { BatchRepository } from '../../repositories/BatchRepository';
+import { BatchMilestoneRepository } from '../../repositories/BatchMilestoneRepository';
+import { BatchLocationRepository } from '../../repositories/BatchLocationRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }
@@ -53,7 +54,6 @@ describe('BatchRepository', () => {
   });
 
   it('should create batch with single vessel (legacy path)', async () => {
-    const { BatchLocationRepository } = await import('../../src/repositories/BatchLocationRepository');
     const batch = await BatchRepository.create({
       name: 'Batch 3',
       vessel_id: 'vessel-1',
@@ -65,5 +65,26 @@ describe('BatchRepository', () => {
     expect(splits.length).toBe(1);
     expect(splits[0].vessel_id).toBe('vessel-1');
     expect(splits[0].current_volume).toBe(10);
+  });
+
+  it('should soft-delete a batch and release its vessel assignments', async () => {
+    const batch = await BatchRepository.create({
+      name: 'Batch to delete',
+      total_theoretical_volume: 10,
+      splits: [{ vessel_id: 'vessel-delete', current_volume: 10 }]
+    });
+    const [split] = await BatchLocationRepository.getByBatchId(batch.id);
+
+    await BatchRepository.delete(batch.id);
+
+    const storedBatch = await db.batches.get(batch.id);
+    const storedSplit = await db.batch_locations.get(split.id);
+    expect(storedBatch.deleted_at).toBeDefined();
+    expect(storedBatch.sync_status).toBe('pending');
+    expect(storedSplit.deleted_at).toBeDefined();
+    expect(storedSplit.sync_status).toBe('pending');
+    expect(await BatchRepository.getById(batch.id)).toBeNull();
+    expect((await BatchRepository.getAll()).some(item => item.id === batch.id)).toBe(false);
+    expect(await BatchLocationRepository.getByBatchId(batch.id)).toEqual([]);
   });
 });
