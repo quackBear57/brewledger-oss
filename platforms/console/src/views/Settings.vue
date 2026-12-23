@@ -319,18 +319,80 @@
                     <tr>
                       <th>Name</th>
                       <th>Email</th>
+                      <th>Role</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr v-for="user in usersList" :key="user.id">
-                      <td class="font-medium text-neutral-900 dark:text-stone-100">{{ user.name || '—' }}</td>
-                      <td class="text-neutral-600 dark:text-stone-400">{{ user.email }}</td>
+                      <td>
+                        <input
+                          v-if="editingUserId === user.id"
+                          v-model="editUserName"
+                          aria-label="User name"
+                          type="text"
+                          class="w-full min-w-36 px-2 py-1 border border-neutral-300 dark:border-stone-600 rounded bg-white dark:bg-stone-800 text-neutral-900 dark:text-stone-100"
+                        />
+                        <span v-else class="font-medium text-neutral-900 dark:text-stone-100">{{ user.name || '—' }}</span>
+                      </td>
+                      <td>
+                        <input
+                          v-if="editingUserId === user.id"
+                          v-model="editUserEmail"
+                          aria-label="User email"
+                          type="email"
+                          class="w-full min-w-48 px-2 py-1 border border-neutral-300 dark:border-stone-600 rounded bg-white dark:bg-stone-800 text-neutral-900 dark:text-stone-100"
+                        />
+                        <span v-else class="text-neutral-600 dark:text-stone-400">{{ user.email }}</span>
+                      </td>
+                      <td class="capitalize text-neutral-600 dark:text-stone-400">{{ user.role || 'user' }}</td>
+                      <td class="whitespace-nowrap">
+                        <template v-if="editingUserId === user.id">
+                          <button
+                            type="button"
+                            @click="saveUser(user)"
+                            :disabled="userActionLoadingId === user.id || !editUserName.trim() || !isValidUserEmail(editUserEmail)"
+                            class="mr-2 text-sm font-medium text-amber-600 dark:text-amber-400 hover:underline disabled:opacity-50"
+                          >
+                            {{ userActionLoadingId === user.id ? 'Saving…' : 'Save' }}
+                          </button>
+                          <button
+                            type="button"
+                            @click="cancelEditUser"
+                            :disabled="userActionLoadingId === user.id"
+                            class="text-sm text-neutral-600 dark:text-stone-400 hover:underline disabled:opacity-50"
+                          >
+                            Cancel
+                          </button>
+                        </template>
+                        <template v-else>
+                          <button
+                            type="button"
+                            @click="startEditUser(user)"
+                            class="mr-2 text-sm font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            @click="confirmRemoveUser(user)"
+                            :disabled="user.id === session?.userId || userActionLoadingId === user.id"
+                            :title="user.id === session?.userId ? 'You cannot remove your own account' : 'Remove this user'"
+                            class="text-sm font-medium text-danger-700 dark:text-danger-300 hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {{ userActionLoadingId === user.id ? 'Removing…' : 'Remove' }}
+                          </button>
+                        </template>
+                      </td>
                     </tr>
                     <tr v-if="!usersList.length">
-                      <td colspan="2" class="py-6 text-center text-neutral-500 dark:text-stone-400">No users yet. Add one below.</td>
+                      <td colspan="4" class="py-6 text-center text-neutral-500 dark:text-stone-400">No users yet. Add one below.</td>
                     </tr>
                   </tbody>
                 </table>
+              </div>
+              <div v-if="usersActionError" role="alert" class="mt-3 p-3 rounded-lg bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-700 text-danger-700 dark:text-danger-300 text-sm">
+                {{ usersActionError }}
               </div>
 
               <!-- Add user form (admin only) -->
@@ -649,6 +711,11 @@ const invitePassword = ref('')
 const inviteConfirmPassword = ref('')
 const inviteError = ref(null)
 const inviteLoading = ref(false)
+const editingUserId = ref(null)
+const editUserName = ref('')
+const editUserEmail = ref('')
+const userActionLoadingId = ref(null)
+const usersActionError = ref('')
 
 const invitePasswordMismatch = computed(() =>
   !!invitePassword.value && !!inviteConfirmPassword.value && invitePassword.value !== inviteConfirmPassword.value
@@ -693,6 +760,70 @@ async function inviteUser() {
     inviteError.value = e.message || 'Failed to create user'
   } finally {
     inviteLoading.value = false
+  }
+}
+
+function startEditUser(user) {
+  usersActionError.value = ''
+  editingUserId.value = user.id
+  editUserName.value = user.name || ''
+  editUserEmail.value = user.email || ''
+}
+
+function cancelEditUser() {
+  editingUserId.value = null
+  editUserName.value = ''
+  editUserEmail.value = ''
+}
+
+async function saveUser(user) {
+  if (!editUserName.value.trim() || !isValidUserEmail(editUserEmail.value)) return
+  usersActionError.value = ''
+  userActionLoadingId.value = user.id
+  try {
+    const name = editUserName.value.trim()
+    await UserService.updateUser(user.id, {
+      name,
+      email: editUserEmail.value,
+    })
+    if (user.id === session.value?.userId) {
+      await setSession({ ...session.value, userName: name })
+    }
+    cancelEditUser()
+    showAlert('Success', 'User updated.', 'primary')
+    await loadUsers()
+  } catch (e) {
+    usersActionError.value = e.message || 'Failed to update user'
+  } finally {
+    userActionLoadingId.value = null
+  }
+}
+
+function isValidUserEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+}
+
+function confirmRemoveUser(user) {
+  showConfirm(
+    'Remove user',
+    `Remove ${user.name || user.email} from this organization? They will lose access immediately.`,
+    () => removeUser(user),
+    'danger',
+    'Remove user'
+  )
+}
+
+async function removeUser(user) {
+  usersActionError.value = ''
+  userActionLoadingId.value = user.id
+  try {
+    await UserService.removeUser(user.id)
+    showAlert('Success', 'User removed.', 'primary')
+    await loadUsers()
+  } catch (e) {
+    usersActionError.value = e.message || 'Failed to remove user'
+  } finally {
+    userActionLoadingId.value = null
   }
 }
 </script>

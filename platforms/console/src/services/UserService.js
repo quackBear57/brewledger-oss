@@ -65,4 +65,63 @@ export const UserService = {
       throw new Error(error.message || 'An unexpected error occurred');
     }
   },
+
+  /**
+   * Update a user's name and email (admin only).
+   * @param {string} userId
+   * @param {{ name: string, email: string }} payload
+   */
+  async updateUser(userId, payload) {
+    const { name, email } = payload || {};
+    if (!userId || !name?.trim() || !email?.trim()) {
+      throw new Error('Name and email are required');
+    }
+    const session = await AuthService.getSession();
+    if (!session?.token) {
+      throw new Error('Not authenticated');
+    }
+    try {
+      const response = await axios.patch(
+        `${API_BASE_URL}/users/${encodeURIComponent(userId)}`,
+        { name: name.trim(), email: email.trim() },
+        { headers: { Authorization: `Bearer ${session.token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      if (error.response) {
+        throw new Error(error.response.data?.error || 'Failed to update user');
+      }
+      if (error.request) {
+        throw new Error('Network error. Please check your connection.');
+      }
+      throw new Error(error.message || 'An unexpected error occurred');
+    }
+  },
+
+  /**
+   * Remove a user from the current organization (admin only).
+   * @param {string} userId
+   */
+  async removeUser(userId) {
+    if (!userId) throw new Error('User ID is required');
+    const session = await AuthService.getSession();
+    if (!session?.token) {
+      throw new Error('Not authenticated');
+    }
+    try {
+      const response = await axios.delete(
+        `${API_BASE_URL}/users/${encodeURIComponent(userId)}`,
+        { headers: { Authorization: `Bearer ${session.token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      if (error.response) {
+        throw new Error(error.response.data?.error || 'Failed to remove user');
+      }
+      if (error.request) {
+        throw new Error('Network error. Please check your connection.');
+      }
+      throw new Error(error.message || 'An unexpected error occurred');
+    }
+  },
 };
