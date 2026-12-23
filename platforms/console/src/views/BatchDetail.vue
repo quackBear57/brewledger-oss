@@ -31,7 +31,12 @@
               </span>
             </div>
           </div>
-          <span class="badge shrink-0" :class="getStatusClass(computedStatus)">{{ computedStatus }}</span>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="badge" :class="getStatusClass(computedStatus)">{{ computedStatus }}</span>
+            <button type="button" class="btn btn-secondary btn-sm text-danger-600 dark:text-danger-400" :disabled="deletingBatch" @click="confirmDeleteBatch">
+              {{ deletingBatch ? 'Deleting…' : 'Delete batch' }}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1376,6 +1381,29 @@ const computedStatus = computed(() => {
   }
   return lastByOrder || batch.value?.status || 'PLANNED'
 })
+
+const deletingBatch = ref(false)
+const confirmDeleteBatch = () => {
+  showConfirm(
+    'Delete batch',
+    `Delete "${batch.value.name}"? This hides the batch and releases its vessels. Inventory ledger history is kept.`,
+    deleteBatch,
+    'danger',
+    'Delete batch'
+  )
+}
+const deleteBatch = async () => {
+  deletingBatch.value = true
+  try {
+    await BatchRepository.delete(batch.value.id)
+    SyncService.sync()
+    router.replace('/batches')
+  } catch (e) {
+    showAlert('Error', e.message || 'Failed to delete batch.', 'danger')
+  } finally {
+    deletingBatch.value = false
+  }
+}
 
 const toggleMilestone = async (defId) => {
   const existing = milestones.value.find(m => (m.milestone_definition_id || m.milestone_type) === defId)

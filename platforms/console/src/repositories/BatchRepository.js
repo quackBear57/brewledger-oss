@@ -105,7 +105,8 @@ export const BatchRepository = {
   async update(id, updates) {
     const { now } = await getContext();
     const current = await this.getById(id);
-    const updated = { ...updates, updated_at: now, sync_status: 'pending', version: (current && current.version ? current.version : 0) + 1 };
+    if (!current) return null; // deleted: a late edit must not bring it back or reset its version
+    const updated = { ...updates, updated_at: now, sync_status: 'pending', version: (current.version || 0) + 1 };
     await db.batches.update(id, updated);
     return await this.getById(id);
   },
