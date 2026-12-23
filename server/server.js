@@ -19,6 +19,8 @@ const OpenAI = require('openai');
 const { sendEmail } = require('./email/mailer');
 const { welcomeEmail, inviteEmail, resetPasswordEmail } = require('./email/templates');
 const { createValidateEntity } = require('./middleware/validation');
+const { createSync } = require('./lib/sync');
+const { initDb } = require('./init_db');
 const { createResetTokenForUser, validateResetToken, markTokenUsed } = require('./auth/resetService');
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -1862,326 +1864,9 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/sync', authMiddleware, async (req, res) => {
-    const { changes, lastSyncTimestamp } = req.body;
-    const { orgId } = req.user; // from middleware, mapped to camelCase
-    const now = new Date().toISOString();
-
-    // Helper to process upserts
-    const processChange = async (table, entity, type) => {
-      // 1. Validate
-      const isValid = await validateEntity(type, entity, orgId);
-      if (!isValid) {
-        console.warn(`Invalid ${type} received from user ${req.user.userId}`, entity);
-        return;
-      }
-
-      // 2. Authoritative Timestamp
-      entity.server_updated_at = now;
-      
-      // Check existing record for optimistic locking and limit enforcement
-      const existingRow = await get(`SELECT version, data FROM ${table} WHERE id = ? AND org_id = ?`, [entity.id, orgId]);
-      let existingEntity = null;
-      if (existingRow) {
-        try {
-          existingEntity = JSON.parse(existingRow.data);
-        } catch (e) {}
-      }
-      
-      // Location limit enforcement (for new locations and undeletes)
-      if (type === 'location') {
-        const isNew = !existingRow;
-        const isUndelete = existingEntity && existingEntity.deleted_at && !entity.deleted_at;
-        if (isNew || isUndelete) {
-          const currentCount = await countActiveLocations(orgId);
-          const maxLocations = await getOrgMaxLocations(orgId);
-          if (currentCount >= maxLocations) {
-            console.warn(`Location limit reached for org ${orgId}. Max: ${maxLocations}, Current: ${currentCount}. Rejecting ${isNew ? 'new' : 'undeleted'} location ${entity.id}.`);
-            return; // reject
-          }
-        }
-      }
-
-      // Category: do not allow soft-delete of Finished Beer (TTB required)
-      if (type === 'category' && entity.deleted_at) {
-        const name = (existingEntity && existingEntity.name) || entity.name;
-        const isSystem = (existingEntity && existingEntity.is_system) || entity.is_system;
-        if (name === 'Finished Beer' || isSystem === true) {
-          console.warn(`Rejecting delete of TTB-required category ${entity.id} (Finished Beer or system).`);
-          return; // reject
-        }
-      }
-
-      // Item: do not allow soft-delete of the default Finished Beer item (TTB required)
-      if (type === 'item' && entity.deleted_at) {
-        const category = (existingEntity && existingEntity.category) || entity.category;
-        const name = (existingEntity && existingEntity.name) || entity.name;
-        if (category === 'Finished Beer' && name === 'Finished Beer') {
-          console.warn(`Rejecting delete of TTB-required default item ${entity.id} (Finished Beer).`);
-          return; // reject
-        }
-      }
-
-      // Idempotency check for ledger/batch_volume_adjustment
-      if (type === 'ledger' && entity.client_request_id) {
-        const dup = await get('SELECT id FROM ledger_entries WHERE client_request_id = ?', [entity.client_request_id]);
-        if (dup) {
-          console.warn(`Duplicate ledger client_request_id ${entity.client_request_id} ignored`);
-          return;
-        }
-      }
-      if (type === 'batch_volume_adjustment' && entity.client_request_id) {
-        const dup = await get('SELECT id FROM batch_volume_adjustments WHERE client_request_id = ?', [entity.client_request_id]);
-        if (dup) {
-          console.warn(`Duplicate batch_volume_adjustment client_request_id ${entity.client_request_id} ignored`);
-          return;
-        }
-      }
-
-      // 3. Optimistic Locking
-      if (existingRow) {
-        const incomingVersion = entity.version || 0;
-        const existingVersion = existingRow.version || 0;
-        
-        if (incomingVersion <= existingVersion) {
-          console.warn(`Stale update rejected for ${type} ${entity.id}. Server: v${existingVersion}, Client: v${incomingVersion}`);
-          return; // REJECT
-        }
-      }
-
-      // 4. Clamping Future Dates
-      if (entity.updated_at > now) entity.updated_at = now;
-
-      // 5. Upsert
-      // We store the full entity JSON in 'data' column
-      const dataJson = JSON.stringify(entity);
-      
-      if (type === 'ledger') {
-        // Ledger is append-only logic generally, but if ID exists we ignore (idempotency)
-        // But here we are treating it like others for simplicity of 'sync'
-        // We need specific columns for ledger
-        
-        // Check if entry already exists to avoid double-counting in cache
-        const existingLedger = await get('SELECT id FROM ledger_entries WHERE id = ?', [entity.id]);
-        
-        await run(`INSERT OR REPLACE INTO ${table} 
-          (id, org_id, item_id, location_id, batch_id, transfer_group_id, reversal_group_id, reversed_of_ledger_id, client_request_id, created_at, server_updated_at, version, data)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [entity.id, orgId, entity.item_id, entity.location_id, entity.batch_id || null, entity.transfer_group_id || null, entity.reversal_group_id || null, entity.reversed_of_ledger_id || null, entity.client_request_id || null, entity.created_at, now, entity.version, dataJson]
-        );
-
-        // Update Cache Incrementally
-        if (!existingLedger && entity.item_id && entity.location_id && typeof entity.quantity === 'number') {
-          const cacheKey = [orgId, entity.item_id, entity.location_id];
-          
-          // Try to get existing cache
-          const currentCache = await get('SELECT quantity FROM onhand_cache WHERE org_id = ? AND item_id = ? AND location_id = ?', cacheKey);
-          
-          const newQuantity = (currentCache ? currentCache.quantity : 0) + entity.quantity;
-          
-          await run(`INSERT OR REPLACE INTO onhand_cache (org_id, item_id, location_id, quantity, last_updated) VALUES (?, ?, ?, ?, ?)`,
-            [orgId, entity.item_id, entity.location_id, newQuantity, now]);
-        }
-
-      } else if (type === 'batch_volume_adjustment') {
-        await run(`INSERT OR REPLACE INTO ${table} 
-          (id, org_id, updated_at, server_updated_at, version, data, client_request_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [entity.id, orgId, entity.updated_at, now, entity.version, dataJson, entity.client_request_id || null]
-        );
-      } else {
-        await run(`INSERT OR REPLACE INTO ${table} 
-          (id, org_id, updated_at, server_updated_at, version, data)
-          VALUES (?, ?, ?, ?, ?, ?)`,
-          [entity.id, orgId, entity.updated_at, now, entity.version, dataJson]
-        );
-      }
-    };
-
-    // 1. Process Incoming Changes
-    if (changes) {
-      if (changes.items) {
-        for (const i of changes.items) await processChange('items', i, 'item');
-      }
-      if (changes.locations) {
-        for (const l of changes.locations) await processChange('locations', l, 'location');
-      }
-      // Free vessels before filling them, so finishing one batch and starting the next in the
-      // same tank works when both arrive in one sync.
-      if (changes.batch_locations) {
-        for (const bl of changes.batch_locations.filter(x => x?.deleted_at)) await processChange('batch_locations', bl, 'batch_location');
-      }
-      if (changes.batches) {
-        const frees = (b) => !!b?.deleted_at || (b?.status || 'PLANNED').toUpperCase() === 'PLANNED';
-        const ordered = [...changes.batches.filter(frees), ...changes.batches.filter(b => !frees(b))];
-        for (const b of ordered) await processChange('batches', b, 'batch');
-      }
-      if (changes.count_sessions) {
-        for (const s of changes.count_sessions) await processChange('count_sessions', s, 'count_session');
-      }
-      if (changes.ledger_entries) {
-        for (const e of changes.ledger_entries) await processChange('ledger_entries', e, 'ledger');
-      }
-      // New Feature Types
-      if (changes.vessels) {
-        for (const v of changes.vessels) await processChange('vessels', v, 'vessel');
-      }
-      if (changes.categories) {
-        for (const c of changes.categories) await processChange('categories', c, 'category');
-      }
-      if (changes.batch_additions) {
-        for (const a of changes.batch_additions) await processChange('batch_additions', a, 'batch_addition');
-      }
-      if (changes.batch_readings) {
-        for (const r of changes.batch_readings) await processChange('batch_readings', r, 'batch_reading');
-      }
-      if (changes.packaging_runs) {
-        for (const p of changes.packaging_runs) await processChange('packaging_runs', p, 'packaging_run');
-      }
-      if (changes.variance_events) {
-        for (const v of changes.variance_events) await processChange('variance_events', v, 'variance_event');
-      }
-      if (changes.par_levels) {
-        for (const p of changes.par_levels) await processChange('par_levels', p, 'par_level');
-      }
-      if (changes.allocations) {
-        for (const a of changes.allocations) await processChange('allocations', a, 'allocation');
-      }
-      if (changes.recipes) {
-        for (const r of changes.recipes) await processChange('recipes', r, 'recipe');
-      }
-      if (changes.recipe_items) {
-        for (const ri of changes.recipe_items) await processChange('recipe_items', ri, 'recipe_item');
-      }
-      if (changes.milestone_templates) {
-        for (const mt of changes.milestone_templates) await processChange('milestone_templates', mt, 'milestone_template');
-      }
-      if (changes.batch_milestones) {
-        for (const bm of changes.batch_milestones) await processChange('batch_milestones', bm, 'batch_milestone');
-      }
-      if (changes.batch_locations) {
-        for (const bl of changes.batch_locations.filter(x => !x?.deleted_at)) await processChange('batch_locations', bl, 'batch_location');
-      }
-      if (changes.batch_volume_adjustments) {
-        for (const bva of changes.batch_volume_adjustments) await processChange('batch_volume_adjustments', bva, 'batch_volume_adjustment');
-      }
-      if (changes.batch_volume_snapshots) {
-        for (const bvs of changes.batch_volume_snapshots) await processChange('batch_volume_snapshots', bvs, 'batch_volume_snapshot');
-      }
-      if (changes.batch_location_transfers) {
-        for (const blt of changes.batch_location_transfers) await processChange('batch_location_transfers', blt, 'batch_location_transfer');
-      }
-    }
-
-    // 2. Collect Updates for Client
-    const responseUpdates = {
-      items: [],
-      locations: [],
-      batches: [],
-      count_sessions: [],
-      ledger_entries: [],
-      vessels: [],
-      categories: [],
-      batch_additions: [],
-      batch_readings: [],
-      packaging_runs: [],
-      variance_events: [],
-      par_levels: [],
-      allocations: [],
-      recipes: [],
-      recipe_items: [],
-      milestone_templates: [],
-      batch_milestones: [],
-      batch_locations: [],
-      batch_volume_adjustments: [],
-      batch_volume_snapshots: [],
-      batch_location_transfers: []
-    };
-
-    const fetchUpdates = async (table, targetArray, limit = null) => {
-      let sql = `SELECT data, server_updated_at FROM ${table} WHERE org_id = ?`;
-      const params = [orgId];
-
-      if (lastSyncTimestamp) {
-        sql += ` AND server_updated_at > ?`;
-        params.push(lastSyncTimestamp);
-      }
-      
-      // For ledger, we want to order by created_at desc to get latest
-      if (limit && table === 'ledger_entries') {
-          sql += ` ORDER BY created_at DESC LIMIT ?`;
-          params.push(limit);
-      }
-
-      const rows = await all(sql, params);
-      rows.forEach(row => {
-        if (row.data) {
-          try {
-            const entity = JSON.parse(row.data);
-            // Ensure server_updated_at is in the object we return
-            entity.server_updated_at = row.server_updated_at;
-            targetArray.push(entity);
-          } catch (e) {
-            console.error('Failed to parse JSON for row', row);
-          }
-        }
-      });
-    };
-
-    await fetchUpdates('items', responseUpdates.items);
-    await fetchUpdates('locations', responseUpdates.locations);
-    await fetchUpdates('batches', responseUpdates.batches);
-    await fetchUpdates('count_sessions', responseUpdates.count_sessions);
-    // Limit ledger to last 100 entries if this is a fresh sync (no lastSyncTimestamp) or just always?
-    // User asked: "only pull down the last 100"
-    // If we have lastSyncTimestamp, we should pull *all new* entries to keep history contiguous if client has history.
-    // BUT user said "In the application, I only want the ledger page to load the last 100 enteries" AND "I want it to only pull down the last 100".
-    // This implies even on fresh sync.
-    await fetchUpdates('ledger_entries', responseUpdates.ledger_entries, 100);
-    
-    await fetchUpdates('vessels', responseUpdates.vessels);
-    await fetchUpdates('categories', responseUpdates.categories);
-    await fetchUpdates('batch_additions', responseUpdates.batch_additions);
-    await fetchUpdates('batch_readings', responseUpdates.batch_readings);
-    await fetchUpdates('packaging_runs', responseUpdates.packaging_runs);
-    await fetchUpdates('variance_events', responseUpdates.variance_events);
-    await fetchUpdates('par_levels', responseUpdates.par_levels);
-    await fetchUpdates('allocations', responseUpdates.allocations);
-    await fetchUpdates('recipes', responseUpdates.recipes);
-    await fetchUpdates('recipe_items', responseUpdates.recipe_items);
-    await fetchUpdates('milestone_templates', responseUpdates.milestone_templates);
-    await fetchUpdates('batch_milestones', responseUpdates.batch_milestones);
-    await fetchUpdates('batch_locations', responseUpdates.batch_locations);
-    await fetchUpdates('batch_volume_adjustments', responseUpdates.batch_volume_adjustments);
-    await fetchUpdates('batch_volume_snapshots', responseUpdates.batch_volume_snapshots);
-    await fetchUpdates('batch_location_transfers', responseUpdates.batch_location_transfers);
-
-    // 3. Calculate Inventory Snapshot (Server-Side)
-    // Use cached table for performance
-    const snapshot = [];
-    try {
-      const cacheRows = await all('SELECT item_id, location_id, quantity FROM onhand_cache WHERE org_id = ?', [orgId]);
-      cacheRows.forEach(row => {
-        snapshot.push({ item_id: row.item_id, location_id: row.location_id, quantity: row.quantity });
-      });
-    } catch (e) {
-      console.error('Failed to retrieve snapshot', e);
-    }
-
-    // 4. Fetch Latest Org Status (for billing/trial sync)
-    const org = await get('SELECT subscription_plan, subscription_status, trial_ends_at FROM orgs WHERE id = ?', [orgId]);
-
-    res.json({
-      updates: responseUpdates,
-      inventory_snapshot: snapshot,
-      serverTimestamp: now,
-      orgStatus: org ? {
-        subscriptionPlan: org.subscription_plan,
-        subscriptionStatus: org.subscription_status,
-        trialEndsAt: org.trial_ends_at
-      } : null
-    });
-  });
+  app.post('/api/sync', authMiddleware, createSync({
+    get, all, run, validateEntity, countActiveLocations, getOrgMaxLocations
+  }));
 
   // ========================================================
   // AI Assistant Endpoint
@@ -2488,8 +2173,9 @@ Be helpful, concise, and accurate. Only discuss features that exist.`;
 const TLS_KEY_PATH = process.env.TLS_KEY_PATH || '';
 const TLS_CERT_PATH = process.env.TLS_CERT_PATH || '';
 
-if (require.main === module) {
+async function main() {
   const app = createApp();
+  await initDb(app.db); // brings an existing database up to the current schema
   const dbPath = process.env.DB_PATH || path.resolve(__dirname, 'database.sqlite');
   const host = process.env.HOST || '0.0.0.0';
 
@@ -2519,6 +2205,13 @@ if (require.main === module) {
       console.log(`Using SQLite database at ${dbPath}`);
     });
   }
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('Failed to start', err);
+    process.exit(1);
+  });
 }
 
 module.exports = createApp;

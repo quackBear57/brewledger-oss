@@ -1,18 +1,25 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
+const { ensureSyncSchema } = require('./lib/syncSchema');
 
 function connect(dbPath) {
   const finalPath = dbPath || process.env.DB_PATH || path.resolve(__dirname, 'database.sqlite');
   return new sqlite3.Database(finalPath);
 }
 
-function initDb(db) {
-  return new Promise((resolve, reject) => {
-    // If no db provided, we create a temporary connection just for init, 
-    // but ideally the caller provides the connection they want to initialize.
-    const localDb = db || connect();
-    const shouldClose = !db;
+/** Create or upgrade the schema. Uses a temporary connection when none is given. */
+async function initDb(db) {
+  const localDb = db || connect();
+  try {
+    await createTables(localDb);
+    await ensureSyncSchema(localDb);
+  } finally {
+    if (!db) await new Promise((resolve) => localDb.close(resolve));
+  }
+}
 
+function createTables(localDb) {
+  return new Promise((resolve, reject) => {
     localDb.serialize(() => {
       // Auth Tables
       localDb.run(`CREATE TABLE IF NOT EXISTS orgs (
@@ -190,9 +197,6 @@ function initDb(db) {
         PRIMARY KEY (org_id, item_id, location_id),
         FOREIGN KEY(org_id) REFERENCES orgs(id)
       )`, (err) => {
-        if (shouldClose) {
-            localDb.close();
-        }
         if (err) reject(err);
         else resolve();
       });

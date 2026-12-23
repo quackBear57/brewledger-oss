@@ -1,7 +1,9 @@
+const VESSEL_IN_USE = 'Its vessel is in use by another started batch.';
+
 /**
  * Entity validation for sync. Expects get from db (passed via ctx).
  * @param {(sql: string, params?: any[]) => Promise<any>} get
- * @returns {(type: string, entity: any, orgId: string) => Promise<boolean>}
+ * @returns {(type: string, entity: any, orgId: string) => Promise<true | false | string>} true when valid, otherwise false or a reason to show the user
  */
 function createValidateEntity(get) {
   const isPlanned = (status) => (status || 'PLANNED').toUpperCase() === 'PLANNED';
@@ -64,7 +66,7 @@ function createValidateEntity(get) {
                AND json_extract(data, '$.deleted_at') IS NULL AND id > ? ORDER BY id LIMIT 1`,
             [orgId, entity.id, split.id]
           ))) {
-            if (await isVesselOccupied(split.vessel_id, entity.id, orgId)) return false;
+            if (await isVesselOccupied(split.vessel_id, entity.id, orgId)) return VESSEL_IN_USE;
           }
         }
         break;
@@ -132,7 +134,7 @@ function createValidateEntity(get) {
           } catch (e) { /* ignore */ }
         }
         if (await isStartedBatch(entity.parent_batch_id, orgId)
-          && await isVesselOccupied(entity.vessel_id, entity.parent_batch_id, orgId)) return false;
+          && await isVesselOccupied(entity.vessel_id, entity.parent_batch_id, orgId)) return VESSEL_IN_USE;
         break;
       case 'batch_volume_adjustment':
         if (!entity.batch_location_id) return false;
@@ -168,12 +170,12 @@ function createValidateEntity(get) {
         if (entity.qbo_customer_id !== undefined && entity.qbo_customer_id !== null && typeof entity.qbo_customer_id !== 'string') return false;
         if (entity.qbo_invoice_id !== undefined && entity.qbo_invoice_id !== null && typeof entity.qbo_invoice_id !== 'string') return false;
         const item = await get('SELECT id FROM items WHERE id = ? AND org_id = ?', [entity.item_id, orgId]);
-        if (!item) return false;
+        if (!item) return 'Its item does not exist on the server.';
         const location = await get('SELECT id FROM locations WHERE id = ? AND org_id = ?', [entity.location_id, orgId]);
-        if (!location) return false;
+        if (!location) return 'Its location does not exist on the server.';
         if (entity.batch_id) {
           const batch = await get('SELECT id FROM batches WHERE id = ? AND org_id = ?', [entity.batch_id, orgId]);
-          if (!batch) return false;
+          if (!batch) return 'Its batch does not exist on the server.';
         }
         break;
     }
