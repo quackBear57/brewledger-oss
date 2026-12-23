@@ -948,34 +948,14 @@ function createApp(config = {}) {
   // Billing Routes
   // ========================================================
 
-  const APP_DEEP_LINK_SCHEME = process.env.APP_DEEP_LINK_SCHEME || 'brewledger';
-
-  // Public redirect for in-app browser: after Stripe checkout success, redirect to app deep link so app can close browser and confirm.
-  app.get('/api/billing/success-redirect', (req, res) => {
-    const sessionId = req.query.session_id || '';
-    const safeId = sessionId.replace(/[^a-zA-Z0-9_-]/g, '');
-    const redirectUrl = `${APP_DEEP_LINK_SCHEME}://billing/success?session_id=${encodeURIComponent(safeId)}`;
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${redirectUrl.replace(/&/g, '&amp;')}"></head><body><p>Redirecting back to BrewLedger...</p><script>window.location.href=${JSON.stringify(redirectUrl)};</script></body></html>`);
-  });
-
-  // Public page for in-app browser: after Stripe Customer Portal "Return to BrewLedger".
-  // In-app browsers (SFSafariViewController/Custom Tabs) often do not hand off custom URL schemes to the app,
-  // so we show a clear "Close this window" message; the app listens for browserFinished and refreshes.
-  app.get('/api/billing/portal-return', (req, res) => {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Return to BrewLedger</title></head><body style="font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:2rem;text-align:center;background:#f5f5f5;box-sizing:border-box;"><img src="/logo.png" alt="BrewLedger" style="width:140px;height:140px;object-fit:contain;margin-bottom:2.5rem;"><p style="font-size:2.25rem;font-weight:700;color:#1a1a1a;margin:0 0 1.5rem;line-height:1.2;">You're all set.</p><p style="font-size:1.75rem;color:#444;margin:0;line-height:1.4;">Close this window to return to BrewLedger.</p></body></html>`);
-  });
-
   app.post('/api/billing/create-checkout-session', authMiddleware, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
-    const { returnUrl, inAppBrowser } = req.body;
+    const { returnUrl } = req.body;
     const { orgId } = req.user;
     const baseUrl = returnUrl || process.env.BILLING_RETURN_BASE_URL || 'http://localhost:5173';
-    const successPath = inAppBrowser ? '/api/billing/success-redirect' : '/billing/success';
-    const successUrl = `${baseUrl}${successPath}?session_id={CHECKOUT_SESSION_ID}`;
+    const successUrl = `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`;
 
     try {
       const org = await get('SELECT stripe_customer_id FROM orgs WHERE id = ?', [orgId]);
@@ -1083,14 +1063,11 @@ function createApp(config = {}) {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
-    const { returnUrl, inAppBrowser } = req.body;
+    const { returnUrl } = req.body;
     const { orgId } = req.user;
     
     // Use client provided return URL or default to localhost
     const baseUrl = returnUrl || process.env.BILLING_RETURN_BASE_URL || 'http://localhost:5173';
-    // When opening portal in native in-app browser, return to a server redirect that deep-links back to the app
-    const portalReturnPath = inAppBrowser ? '/api/billing/portal-return' : '/settings';
-    const portalReturnUrl = `${baseUrl}${portalReturnPath}`;
     
     try {
       const org = await get('SELECT stripe_customer_id, stripe_subscription_id FROM orgs WHERE id = ?', [orgId]);
@@ -1101,7 +1078,7 @@ function createApp(config = {}) {
 
       const portalConfig = {
         customer: org.stripe_customer_id,
-        return_url: portalReturnUrl,
+        return_url: `${baseUrl}/settings`,
       };
 
       const session = await req.app.stripe.billingPortal.sessions.create(portalConfig);

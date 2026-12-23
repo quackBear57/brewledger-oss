@@ -116,9 +116,15 @@ Configure only what you need in `.env`:
 
 When unset, optional features return "not configured" and core brewery operations continue to work. See [.env.example](../.env.example).
 
-## Mobile clients
+## Phones and tablets
 
-Mobile apps connect to your API over HTTPS. Set `VITE_API_BASE_URL` when building the Capacitor app to your production API URL. See [../FAQ.md](../FAQ.md#how-do-i-build-the-mobile-app).
+Staff open the same address in their browser and install it from there. See [../FAQ.md](../FAQ.md#how-do-i-use-it-on-a-phone-or-tablet).
+
+If you used the earlier iOS or Android app, open it with a connection and let it finish syncing **before** upgrading the server. Changes it has not sent cannot be moved to the new app.
+
+## Upgrading
+
+Stop the server and copy the SQLite file (`DB_PATH`) before upgrading. The schema is updated when the server starts.
 
 ## Related documentation
 

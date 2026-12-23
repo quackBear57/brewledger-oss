@@ -112,7 +112,7 @@ export const TUTORIAL_STEPS = [
     body: "We'll get you from grain to glass with clean records. This short tour shows you the basics—one step at a time.",
     whyCare: 'Keeping good records helps with TTB reporting and day-to-day brewing decisions.',
     actionLabel: "Got it, let's go",
-    mobileCallout: "On mobile, your data syncs when you're back online.",
+    mobileCallout: "You can keep working without a connection. Your data syncs when you're back online.",
     order: 0,
   },
   {
@@ -122,7 +122,7 @@ export const TUTORIAL_STEPS = [
     body: "Creating a location is the first thing you do. Record your physical storage spots—cellar, keg room, cold box—where you keep inventory.",
     whyCare: 'Locations let you track where stock lives so you can receive, transfer, and report accurately.',
     actionLabel: "I've added a location",
-    mobileCallout: "On mobile you'll see a compact stage selector.",
+    mobileCallout: null,
     order: 1,
   },
   {
@@ -132,7 +132,7 @@ export const TUTORIAL_STEPS = [
     body: "These are the things you track—ingredients, malt, hops, yeast, finished beer. Give each a name and unit (lbs, gal, etc.). You'll use them whenever you receive stock, brew, or report.",
     whyCare: "Items are the building blocks of your records. Every receive, transfer, and removal ties back to an item.",
     actionLabel: "I've added an item",
-    mobileCallout: 'Same fields on mobile, slimmer layout.',
+    mobileCallout: null,
     order: 2,
   },
   {
@@ -154,7 +154,7 @@ export const TUTORIAL_STEPS = [
     body: "Set minimum stock levels for each item so you know when to reorder. Par levels help you avoid running out of malt, hops, or packaging—and you can scope them by location.",
     whyCare: "Par levels drive low-stock alerts and reorder decisions. Set them once and the system flags when you're running low.",
     actionLabel: "I've set a par level",
-    mobileCallout: "On mobile, par levels appear in the reorder view.",
+    mobileCallout: "The Reorder page lists everything below par.",
     order: 4,
   },
   {

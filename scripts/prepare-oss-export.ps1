@@ -31,7 +31,7 @@ New-Item -ItemType Directory -Path $OutputDir | Out-Null
 
 # Robocopy exclude directories (no trailing slashes)
 $xd = @(
-    "node_modules", "dist", "build", "www", ".gradle", "Pods", "DerivedData",
+    "node_modules", "dist", "build", "www",
     "coverage", ".vite", ".vitest", "changes", ".cursor", ".letta", "blogrip",
     "assorted", ".git"
 )
@@ -87,10 +87,7 @@ foreach ($item in $topLevel) { Copy-Tree $item }
 $explicitRemoves = @(
     "server\content\blog",
     "platforms\console\src\blog",
-    "platforms\console\index_migrate.html",
-    "platforms\brewledger-app\src\brewledger.html",
-    "platforms\brewledger-app\android\app\src\main\assets\public",
-    "platforms\brewledger-app\ios\App\App\public"
+    "platforms\console\index_migrate.html"
 )
 Write-Host "`nRemoving excluded paths..."
 foreach ($rel in $explicitRemoves) {

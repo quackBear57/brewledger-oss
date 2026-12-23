@@ -613,7 +613,7 @@ async function startCheckout() {
     const returnUrl = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost:5174'
     const res = await axios.post(
       `${API_BASE_URL}/billing/create-checkout-session`,
-      { returnUrl, inAppBrowser: false },
+      { returnUrl },
       { headers: { Authorization: `Bearer ${session.value?.token}` } }
     )
     if (res.data?.url) window.location.href = res.data.url
@@ -631,7 +631,7 @@ async function openPortal() {
     const returnUrl = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost:5174'
     const res = await axios.post(
       `${API_BASE_URL}/billing/create-portal-session`,
-      { returnUrl, inAppBrowser: false },
+      { returnUrl },
       { headers: { Authorization: `Bearer ${session.value?.token}` } }
     )
     if (res.data?.url) window.location.href = res.data.url

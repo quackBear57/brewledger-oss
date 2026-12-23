@@ -9,7 +9,7 @@ By participating, you agree to follow the [Code of Conduct](../CODE_OF_CONDUCT.m
 ## Before you start
 
 1. Read [getting-started.md](getting-started.md) to run the stack locally.
-2. Skim [ARCHITECTURE.md](../ARCHITECTURE.md) to understand how server, console, and mobile clients fit together.
+2. Skim [ARCHITECTURE.md](../ARCHITECTURE.md) to understand how the server and console fit together.
 3. Check [open issues](https://github.com/jackjusko/brewledger-oss/issues) and existing pull requests to avoid duplicate work. Prefer the [bug report](https://github.com/jackjusko/brewledger-oss/issues/new?template=bug_report.yml) or [feature request](https://github.com/jackjusko/brewledger-oss/issues/new?template=feature_request.yml) templates when filing something new.
 4. Look for issues labeled **`good first issue`** or **`help wanted`** if you want a smaller first contribution.
 
@@ -18,11 +18,10 @@ By participating, you agree to follow the [Code of Conduct](../CODE_OF_CONDUCT.m
 | Path | What to change |
 |------|----------------|
 | `server/` | API routes, SQLite schema, migrations, Stripe/QBO/SES integrations |
-| `platforms/console/` | Desktop web UI (Vue 3), repositories, views, TTB reporting |
-| `platforms/brewledger-app/` | Mobile app (Vue 3 + Capacitor), shared patterns with console |
+| `platforms/console/` | Web app (Vue 3), repositories, views, TTB reporting |
 | `docs/` | User and contributor documentation |
 
-Both client apps share the same backend API and sync protocol. Business logic often lives in `*Repository` modules on the client and corresponding API handlers on the server.
+Business logic often lives in `*Repository` modules on the client and corresponding API handlers on the server.
 
 ## Development workflow
 
@@ -46,15 +45,6 @@ Watch mode: `npm run test:watch`
 TTB math verification: `npm run verify-ttb-math`
 
 CI also runs `npm run build` for the console.
-
-### Mobile app
-
-```bash
-cd platforms/brewledger-app
-npm test
-```
-
-This runs frontend Vitest unit tests. Full stack checks (`npm run test:all`, including `test:backend`) need a running API and are optional locally; CI runs frontend unit tests only.
 
 ### API server
 

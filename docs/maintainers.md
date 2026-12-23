@@ -31,13 +31,13 @@ Avoid labeling large refactors, sync-protocol changes, or TTB math changes as fi
 
 Before merging to `main`:
 
-- [ ] CI is green (console, mobile unit tests, server smoke)
+- [ ] CI is green (console and server)
 - [ ] Change is focused; large features had an issue discussion when appropriate
 - [ ] Docs updated if setup, config, or user-visible behavior changed
 - [ ] No secrets, `.env` files, or credentials in the diff
 - [ ] PR author acknowledged CoC / Apache-2.0 (checklist on the PR template)
 
-**When to require tests:** prefer tests for bug fixes that can be unit-tested and for logic changes in console/mobile Vitest suites. Server coverage is still thin (smoke + indirect mobile backend tests)—do not block purely on missing server unit tests, but do not regress the smoke job.
+**When to require tests:** prefer tests for bug fixes that can be unit-tested and for logic changes in the console Vitest suite. Server coverage is still thin (smoke + indirect mobile backend tests)—do not block purely on missing server unit tests, but do not regress the smoke job.
 
 Prefer squash or rebase merges that keep `main` history readable; match whatever the repo default is set to.
 
@@ -64,7 +64,7 @@ Apply these in the GitHub UI (or `gh`) if not already set:
 - [ ] **Default branch:** `main`
 - [ ] **Branch protection on `main`:**
   - Require a pull request before merging
-  - Require status checks to pass: `console`, `mobile`, `server` (job names from `.github/workflows/ci.yml`)
+  - Require status checks to pass: `console`, `server` (job names from `.github/workflows/ci.yml`)
   - Do not allow force pushes
   - Do not allow deletions
 - [ ] **Private vulnerability reporting** enabled (Settings → Code security)
@@ -75,7 +75,7 @@ Apply these in the GitHub UI (or `gh`) if not already set:
 Example `gh` topic/description update:
 
 ```powershell
-gh repo edit jackjusko/brewledger-oss --description "Open-source brewery operations platform — inventory, production, compliance, taproom (self-hosted)" --homepage "https://getbrewledger.com" --add-topic brewery --add-topic brewery-management --add-topic inventory --add-topic vue3 --add-topic self-hosted --add-topic sqlite --add-topic taproom --add-topic ttb --add-topic open-source --add-topic capacitor --add-topic express
+gh repo edit jackjusko/brewledger-oss --description "Open-source brewery operations platform — inventory, production, compliance, taproom (self-hosted)" --homepage "https://getbrewledger.com" --add-topic brewery --add-topic brewery-management --add-topic inventory --add-topic vue3 --add-topic self-hosted --add-topic sqlite --add-topic taproom --add-topic ttb --add-topic open-source --add-topic express
 ```
 
 ## Appendix: private tree sync (owner-only, optional)

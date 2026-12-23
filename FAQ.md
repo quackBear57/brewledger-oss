@@ -7,15 +7,13 @@ BrewLedger was built as a full brewery operations platform but did not gain enou
 ## What is included in this repository?
 
 - **API server** (`server/`) — Express backend with SQLite, auth, sync, batches, inventory ledger, TTB reporting helpers, and optional integrations.
-- **Web console** (`platforms/console/`) — Vue 3 desktop-oriented SPA for managers.
-- **Mobile app source** (`platforms/brewledger-app/`) — Capacitor app for iOS and Android (you build and sign binaries yourself).
+- **Web console** (`platforms/console/`) — Vue 3 app for desktop, tablet and phone. It installs from the browser and works offline.
 
 ## What is NOT included?
 
 - **Blog / editorial content** — "The Ledger" news blog was removed from this release. It was separate editorial content, not part of the product.
 - **Production database** — Your data lives in local SQLite; no hosted multi-tenant service is provided.
 - **API keys** — Stripe, AWS SES, QuickBooks, OpenRouter keys are yours to obtain and configure.
-- **App Store binaries** — Source only; you build and publish mobile apps yourself if desired.
 - **Internal development notes** — Feature analysis docs from private development are not exported.
 
 ## Can I run this locally without paying for anything?
@@ -40,15 +38,14 @@ No. Email (password reset, invites) requires SES env vars. Without them, the ser
 
 No. The AI assistant returns 503 when `OPENROUTER_API_KEY` is unset.
 
-## How do I build the mobile app?
+## How do I use it on a phone or tablet?
 
-1. Install dependencies in `platforms/brewledger-app/`.
-2. Set `VITE_API_BASE_URL` to your server (LAN IP for physical devices).
-3. `npm run build` then `npx cap sync`.
-4. Open `android/` in Android Studio or `ios/` in Xcode.
-5. Configure signing and deploy to devices or stores.
+Open your server's address in the phone's browser and install it:
 
-Capacitor native folders are included; `node_modules`, `Pods/`, and `build/` artifacts are gitignored.
+- **Android (Chrome):** Settings in BrewLedger → **Install app**, or the browser menu → **Install app**.
+- **iPhone and iPad (Safari):** Share → **Add to Home Screen**.
+
+The address must use HTTPS. Data is kept on the device, so receiving, counting and batch updates work without a connection and are sent when it returns. iPhones and iPads sync only while the app is open.
 
 ## How do I deploy to production?
 

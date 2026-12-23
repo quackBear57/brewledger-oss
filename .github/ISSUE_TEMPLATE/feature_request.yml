@@ -27,7 +27,6 @@ body:
       label: Primary area
       options:
         - Web console
-        - Mobile app
         - API server
         - Docs / DX
         - Cross-cutting

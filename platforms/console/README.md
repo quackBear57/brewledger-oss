@@ -1,6 +1,6 @@
 # BrewLedger Web Console
 
-Desktop-oriented Vue 3 SPA for brewery inventory, production, reporting, and settings. The console shares the same backend API and sync protocol as the BrewLedger mobile app.
+Vue 3 app for brewery inventory, production, reporting, and settings, on desktop, tablet and phone. It installs from the browser and works offline (`npm run build` generates the service worker; `npm run dev` runs without one).
 
 ## Location in the monorepo
 

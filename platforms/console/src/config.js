@@ -1,5 +1,4 @@
 // Configuration for BrewLedger Console App
-// Shared backend API with mobile web app
 
 // Original line:
 // export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
@@ -75,10 +74,6 @@ export const SITE_BASE_URL = import.meta.env.VITE_SITE_BASE_URL || 'http://local
 
 // Contact email shown on landing page error fallback
 export const CONTACT_EMAIL = import.meta.env.VITE_CONTACT_EMAIL || 'support@example.com';
-
-// Mobile app store listings (optional — set via env for production deployments)
-export const APP_STORE_URL = import.meta.env.VITE_APP_STORE_URL || '';
-export const GOOGLE_PLAY_URL = import.meta.env.VITE_GOOGLE_PLAY_URL || '';
 
 // Application configuration
 export const APP_CONFIG = {

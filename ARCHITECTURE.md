@@ -11,8 +11,7 @@ High-level overview of the open-source BrewLedger stack.
 ```mermaid
 flowchart LR
   subgraph clients [Clients]
-    Console[Web Console\nVue 3 + Vite]
-    Mobile[Mobile App\nCapacitor 6]
+    Console[Console: installable web app\nVue 3 + IndexedDB]
   end
 
   subgraph server [Server]
@@ -28,7 +27,6 @@ flowchart LR
   end
 
   Console -->|REST + sync| API
-  Mobile -->|REST + sync| API
   API --> DB
   API -.-> Stripe
   API -.-> QBO
@@ -41,8 +39,7 @@ flowchart LR
 | Path | Role |
 |------|------|
 | `server/` | Express backend, SQLite, auth, sync API, TTB helpers |
-| `platforms/console/` | Desktop web SPA (inventory, batches, reports, settings) |
-| `platforms/brewledger-app/` | Capacitor mobile app (offline-first IndexedDB + sync) |
+| `platforms/console/` | Installable web app for desktop, tablet and phone; works offline (inventory, batches, reports, settings) |
 | `docs/` | Architecture diagrams |
 
 ## Data model (core)

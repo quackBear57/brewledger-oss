@@ -14,7 +14,6 @@ body:
       description: Where did you see the problem?
       options:
         - Web console (platforms/console)
-        - Mobile app (platforms/brewledger-app)
         - API server (server)
         - Documentation
         - Other / unsure

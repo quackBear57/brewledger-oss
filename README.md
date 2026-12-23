@@ -32,17 +32,16 @@ Brewery operators use BrewLedger to track what they have, what they brewed, and 
 
 ## Screenshots
 
-| Desktop console | Desktop console | Mobile app |
+| Desktop | Desktop | Phone |
 |:---:|:---:|:---:|
-| ![Desktop console — inventory and operations](docs/assets/desktop-console-1.png) | ![Desktop console — reporting and batches](docs/assets/desktop-console-2.png) | ![Mobile app — floor workflows](docs/assets/mobile-app-1.png) |
+| ![Desktop console — inventory and operations](docs/assets/desktop-console-1.png) | ![Desktop console — reporting and batches](docs/assets/desktop-console-2.png) | ![Phone — floor workflows](docs/assets/mobile-app-1.png) |
 
 ## What's included
 
 | Component | Path | Description |
 |-----------|------|-------------|
 | API server | `server/` | Express + SQLite backend (auth, sync, ledger, batches, TTB helpers) |
-| Web console | `platforms/console/` | Vue 3 desktop web app for day-to-day brewery management |
-| Mobile app | `platforms/brewledger-app/` | Capacitor 6 source for iOS and Android (you build and sign binaries) |
+| Web console | `platforms/console/` | Vue 3 app for desktop, tablet and phone; installs from the browser and works offline |
 
 ## Features
 
@@ -50,7 +49,7 @@ Brewery operators use BrewLedger to track what they have, what they brewed, and 
 - **Batch tracking** — Recipes, vessels, readings, milestones, and production-complete workflows
 - **TTB Form 5130.9** — Tools to aggregate operational data into form field mappings (not legal advice—see [FAQ](FAQ.md))
 - **Serving & taproom** — Tank occupancy, volume tracking, and removal workflows
-- **Multi-device sync** — Offline-first clients (IndexedDB) sync with the server when online
+- **Works offline** — Data is kept on each device (IndexedDB) and syncs with the server when online
 - **Optional integrations** — Stripe billing, QuickBooks Online, AWS SES email, OpenRouter AI assistant (all degrade gracefully when unset)
 
 ## Stack at a glance
@@ -59,7 +58,6 @@ Brewery operators use BrewLedger to track what they have, what they brewed, and 
 |-------|------------|
 | API server | Node.js, Express 5, SQLite |
 | Web console | Vue 3, Vite, Tailwind CSS, Dexie (IndexedDB) |
-| Mobile app | Vue 3, Capacitor 6, Dexie (IndexedDB) |
 | Auth | Token-based sessions with bcrypt password hashing |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for a system overview.
@@ -110,7 +108,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for a system overview.
 
    Console runs at `http://localhost:5174`. Register an organization, then log in.
 
-For first-login navigation, troubleshooting, and optional mobile setup, see [docs/getting-started.md](docs/getting-started.md).
+For first-login navigation and troubleshooting, see [docs/getting-started.md](docs/getting-started.md).
 
 ## Documentation
 

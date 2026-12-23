@@ -63,7 +63,7 @@
               <div class="mt-12 grid grid-cols-4 gap-4 border-t border-stone-600 pt-8 max-w-xl mx-auto">
                 <div>
                   <div class="text-2xl font-bold text-amber-400">📱</div>
-                  <div class="text-xs font-medium text-stone-400 mt-1">Mobile app</div>
+                  <div class="text-xs font-medium text-stone-400 mt-1">Phone and tablet</div>
                 </div>
                 <div>
                   <div class="text-2xl font-bold text-amber-400">💻</div>
@@ -96,7 +96,7 @@
           <div class="flex flex-col gap-20 lg:gap-24 items-center">
             <!-- Mobile: phone mockup with balanced aspect ratio -->
             <div class="flex flex-col items-center w-full">
-              <p class="text-sm font-semibold text-amber-800 mb-3">Mobile app</p>
+              <p class="text-sm font-semibold text-amber-800 mb-3">Phone and tablet</p>
               <p class="text-slate-600 text-sm mb-4 text-center max-w-md">Log from the cellar, taproom, or cooler—even offline.</p>
               <div class="relative w-full max-w-[280px] mx-auto">
                 <button @click="moveSlide(-1)" aria-label="Previous slide" class="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-4 z-30 p-2 bg-white/90 border border-stone-200 rounded-full hover:bg-white shadow text-stone-700">
@@ -149,17 +149,7 @@
                 <div class="flex gap-1.5 mt-3 justify-center">
                   <button v-for="n in 7" :key="n" @click="goToSlide(n - 1)" class="w-2 h-2 rounded-full transition-all" :class="currentSlide === n - 1 ? 'bg-amber-500 w-5' : 'bg-stone-300 hover:bg-stone-400'"></button>
                 </div>
-                <div class="mt-6 flex flex-col items-center gap-3">
-                  <p class="text-xs font-semibold text-stone-500 uppercase tracking-wider">Available on</p>
-                  <div class="flex flex-wrap items-center justify-center gap-4">
-                    <a :href="APP_STORE_URL" target="_blank" rel="noopener noreferrer" class="inline-block hover:opacity-80 transition">
-                      <img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" class="h-14" />
-                    </a>
-                    <a :href="GOOGLE_PLAY_URL" target="_blank" rel="noopener noreferrer" class="inline-block hover:opacity-80 transition">
-                      <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" class="h-14" />
-                    </a>
-                  </div>
-                </div>
+                <p class="mt-6 text-sm text-slate-600 text-center">Install it from your browser. No app store needed.</p>
               </div>
             </div>
             <!-- Desktop: large browser mockup + carousel -->
@@ -556,7 +546,7 @@
               <ul class="space-y-2 text-sm font-bold text-slate-600 mb-8">
                 <li class="flex items-center gap-2">✓ Full platform—inventory, batches, item & batch cost tracking, serving, TTB</li>
                 <li class="flex items-center gap-2">✓ Unlimited users</li>
-                <li class="flex items-center gap-2">✓ Offline-first mobile app</li>
+                <li class="flex items-center gap-2">✓ Works offline on phones and tablets</li>
                 <li class="flex items-center gap-2">✓ Desktop management console</li>
                 <li class="flex items-center gap-2">✓ No setup fees, no contracts. More affordable.</li>
               </ul>
@@ -713,7 +703,6 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
-import { APP_STORE_URL, GOOGLE_PLAY_URL } from '../config'
 import { useContactForm } from '../composables/useContactForm'
 
 const {
