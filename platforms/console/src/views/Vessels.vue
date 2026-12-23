@@ -54,6 +54,10 @@
           <div class="mt-2 text-sm">
             <div class="font-medium text-neutral-900 dark:text-stone-100">{{ card.batchName }}</div>
             <div class="text-xs text-neutral-500 dark:text-stone-400">{{ card.batchStatusLabel }}</div>
+            <div v-if="card.planned.length" class="mt-1 text-xs text-neutral-600 dark:text-stone-300">
+              Planned:
+              <template v-for="(batch, i) in card.planned" :key="batch.id"><span v-if="i">, </span><router-link :to="`/batches/${batch.id}`" class="underline">{{ batch.name }}</router-link></template>
+            </div>
           </div>
           <div class="mt-3 flex items-center justify-between text-sm">
             <div class="font-mono text-neutral-900 dark:text-stone-100">{{ card.volumeLabel }}</div>
@@ -103,6 +107,10 @@
               <td>
                 <div class="font-medium text-neutral-900 dark:text-stone-100">{{ row.batchName || 'Unassigned' }}</div>
                 <div class="text-xs text-neutral-500 dark:text-stone-400" v-if="row.batchStatus">Status: {{ row.batchStatus }}</div>
+                <div v-if="row.planned.length" class="text-xs text-neutral-600 dark:text-stone-300">
+                  Planned:
+                  <template v-for="(batch, i) in row.planned" :key="batch.id"><span v-if="i">, </span><router-link :to="`/batches/${batch.id}`" class="underline">{{ batch.name }}</router-link></template>
+                </div>
               </td>
               <td class="font-mono text-neutral-900 dark:text-stone-100">
                 {{ row.currentVolume != null ? row.currentVolume : '—' }} {{ row.unit }}
@@ -188,6 +196,7 @@ import dayjs from 'dayjs';
 import { BatchRepository } from '../repositories/BatchRepository';
 import { BatchLocationRepository } from '../repositories/BatchLocationRepository';
 import { BatchVolumeSnapshotRepository } from '../repositories/BatchVolumeSnapshotRepository';
+import { isPlannedBatch } from '../utils/batchStatus';
 import { VesselRepository } from '../repositories/VesselRepository';
 import { LocationRepository } from '../repositories/LocationRepository';
 import { SyncService } from '../services/SyncService';
@@ -248,8 +257,21 @@ const refresh = async () => {
     const batchMap = new Map(activeBatches.map((b) => [b.id, b]));
     const locationMap = new Map(locs.map((l) => [l.id, l]));
 
+    // Planned batches are listed next to the vessel; they don't occupy it
+    const plannedByVessel = new Map();
+    for (const s of splits) {
+      const batch = batchMap.get(s.parent_batch_id);
+      if (!isPlannedBatch(batch)) continue;
+      const planned = plannedByVessel.get(s.vessel_id) || [];
+      planned.push({ id: batch.id, name: batch.name, date: batch.batch_date });
+      plannedByVessel.set(s.vessel_id, planned);
+    }
+    for (const planned of plannedByVessel.values()) {
+      planned.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    }
+
     rows.value = splits
-      .filter((s) => !s.deleted_at)
+      .filter((s) => !s.deleted_at && !isPlannedBatch(batchMap.get(s.parent_batch_id)))
       .map((s) => {
         const vessel = vesselMap.get(s.vessel_id);
         const batch = batchMap.get(s.parent_batch_id);
@@ -291,7 +313,7 @@ const refresh = async () => {
         lastSnapshot: null,
         locationName: v.location_name || locationMap.get(v.location_id)?.name || null
       }));
-    rows.value = [...rows.value, ...emptyRows];
+    rows.value = [...rows.value, ...emptyRows].map((row) => ({ ...row, planned: plannedByVessel.get(row.vesselId) || [] }));
 
     // Serving tanks: show inventory at linked location (not batch). Override batchName/currentVolume from ledger.
     for (const row of rows.value) {
@@ -340,6 +362,7 @@ const vesselCards = computed(() => {
       name: v.name,
       type: v.type,
       batchName,
+      planned: row?.planned || [],
       batchStatusLabel: row?.batchStatus ? `Status: ${row.batchStatus}` : 'No batch assigned',
       volumeLabel: row?.currentVolume != null ? `${row.currentVolume} ${row.unit}` : '—',
       lastLabel: row?.lastSnapshot?.timeLabel || 'No set point',

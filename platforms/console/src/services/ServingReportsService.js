@@ -1,3 +1,4 @@
+import { isPlannedBatch } from '../utils/batchStatus';
 import axios from 'axios';
 import { AuthService } from './AuthService';
 import { LedgerRepository } from '../repositories/LedgerRepository';
@@ -122,7 +123,8 @@ export const ServingReportsService = {
    * Bulk inventory on hand by vessel (serving/brite/fermenter), using latest batch_location volumes.
    */
   async getBulkOnHandByVessel() {
-    const batches = await BatchRepository.getAll();
+    // Planned batches are not in the tank yet, so they are not on hand
+    const batches = (await BatchRepository.getAll()).filter((b) => !isPlannedBatch(b));
     const batchIds = batches.map((b) => b.id);
     const splits = await BatchLocationRepository.getByBatchIds(batchIds);
     const vessels = await VesselRepository.getAll();

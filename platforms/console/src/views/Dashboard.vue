@@ -445,6 +445,7 @@
 </template>
 
 <script setup>
+import { isPlannedBatch } from '../utils/batchStatus'
 import { ref, onMounted, onUnmounted, watch, computed, inject } from 'vue'
 
 const tutorial = inject('tutorial', null)
@@ -706,7 +707,7 @@ const loadData = async () => {
     const batchLocations = await BatchLocationRepository.getByBatchIds(batches.map(b => b.id))
     const batchMap = new Map(batches.map(b => [b.id, b]))
     vesselOverview.value = batchLocations
-      .filter(bl => bl && Number(bl.current_volume) > 0)
+      .filter(bl => bl && Number(bl.current_volume) > 0 && !isPlannedBatch(batchMap.get(bl.parent_batch_id)))
       .map(bl => {
         const vessel = vesselMap.get(bl.vessel_id)
         const batch = batchMap.get(bl.parent_batch_id)
