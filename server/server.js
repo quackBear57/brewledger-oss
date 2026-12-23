@@ -941,17 +941,97 @@ function createApp(config = {}) {
 
   app.get('/api/users', authMiddleware, async (req, res) => {
     try {
-      const requestingUser = await get('SELECT role FROM users WHERE id = ?', [req.user.userId]);
+      const requestingUser = await get(
+        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
+        [req.user.userId, req.user.orgId]
+      );
       if (!requestingUser || requestingUser.role !== 'admin') {
         return res.status(403).json({ error: 'Only organization admin can list users' });
       }
       const rows = await all(
-        'SELECT id, name, email, role, created_at FROM users WHERE org_id = ? ORDER BY created_at ASC',
+        'SELECT id, name, email, role, created_at FROM users WHERE org_id = ? AND (deleted IS NULL OR deleted = 0) ORDER BY created_at ASC',
         [req.user.orgId]
       );
       res.json({ users: rows });
     } catch (e) {
       console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  app.patch('/api/users/:userId', authMiddleware, async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Name and a valid email are required' });
+    }
+
+    try {
+      const requestingUser = await get(
+        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
+        [req.user.userId, req.user.orgId]
+      );
+      if (!requestingUser || requestingUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Only organization admins can update users' });
+      }
+
+      const user = await get(
+        'SELECT id FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
+        [req.params.userId, req.user.orgId]
+      );
+      if (!user) return res.status(404).json({ error: 'User not found' });
+
+      const existing = await get(
+        'SELECT id FROM users WHERE email = ? AND id != ?',
+        [email, user.id]
+      );
+      if (existing) return res.status(400).json({ error: 'Email already registered' });
+
+      await run(
+        'UPDATE users SET name = ?, email = ? WHERE id = ? AND org_id = ?',
+        [name, email, user.id, req.user.orgId]
+      );
+      res.json({ message: 'User updated' });
+    } catch (e) {
+      console.error('[users] update failed:', e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  app.delete('/api/users/:userId', authMiddleware, async (req, res) => {
+    try {
+      const requestingUser = await get(
+        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
+        [req.user.userId, req.user.orgId]
+      );
+      if (!requestingUser || requestingUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Only organization admins can remove users' });
+      }
+      if (req.params.userId === req.user.userId) {
+        return res.status(400).json({ error: 'You cannot remove your own account' });
+      }
+
+      const user = await get(
+        'SELECT id, role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
+        [req.params.userId, req.user.orgId]
+      );
+      if (!user) return res.status(404).json({ error: 'User not found' });
+
+      if (user.role === 'admin') {
+        const admins = await get(
+          'SELECT COUNT(*) AS count FROM users WHERE org_id = ? AND role = ? AND (deleted IS NULL OR deleted = 0)',
+          [req.user.orgId, 'admin']
+        );
+        if (admins.count <= 1) {
+          return res.status(400).json({ error: 'The organization must have at least one admin' });
+        }
+      }
+
+      await run('UPDATE users SET deleted = 1 WHERE id = ? AND org_id = ?', [user.id, req.user.orgId]);
+      await run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+      res.json({ message: 'User removed' });
+    } catch (e) {
+      console.error('[users] remove failed:', e);
       res.status(500).json({ error: 'Server error' });
     }
   });
