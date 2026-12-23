@@ -122,12 +122,18 @@ export async function removeSentDatabases(orgIds, userId) {
 }
 
 /**
+ * Not Dexie.exists: that opens the database, briefly creating it. If the page is left at that
+ * moment the browser can keep it locked, and the next page would wait for it before showing anything.
+ */
+const onDevice = async (name) => (await Dexie.getDatabaseNames()).includes(name);
+
+/**
  * Bring this brewery's rows over from the single database used by earlier versions, including
  * edits that were never sent. Runs once; other breweries' rows are left for their own sign-in.
  */
 export async function importLegacyDatabase(orgId) {
   if (!orgId || await db.sync_meta.get('legacy_imported')) return;
-  if (await Dexie.exists(LEGACY_NAME)) {
+  if (await onDevice(LEGACY_NAME)) {
     const legacy = await new Dexie(LEGACY_NAME).open();
     try {
       const present = new Set(legacy.tables.map((t) => t.name));
