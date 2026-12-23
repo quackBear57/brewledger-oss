@@ -828,7 +828,10 @@ const batchLedgerEntries = ref([])
 const recipeDetails = ref(null)
 const recipeIngredients = ref([])
 
-const recipeSteps = computed(() => (recipeDetails.value?.steps || '').split(/\r?\n/).map(step => step.trim()).filter(Boolean))
+const recipeSteps = computed(() => {
+  const steps = recipeDetails.value?.steps || []
+  return (Array.isArray(steps) ? steps : steps.split(/\r?\n/)).map(step => step.trim()).filter(Boolean)
+})
 const recipeIngredientTotals = computed(() => {
   const totals = new Map()
   for (const ingredient of recipeIngredients.value) {

@@ -35,15 +35,19 @@
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1.5">Target OG</label>
-            <input v-model.number="form.target_og" type="number" min="0" step="0.001" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500" placeholder="e.g. 1.050" />
+            <input v-model.number="form.target_og" type="number" min="0" step="0.001" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500" placeholder="e.g. 1.050" aria-label="Target OG" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1.5">Target FG</label>
-            <input v-model.number="form.target_fg" type="number" min="0" step="0.001" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500" placeholder="e.g. 1.010" />
+            <input v-model.number="form.target_fg" type="number" min="0" step="0.001" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500" placeholder="e.g. 1.010" aria-label="Target FG" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1.5">Target ABV (%)</label>
-            <input v-model.number="form.target_abv" type="number" min="0" step="0.1" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500" placeholder="e.g. 5.2" />
+            <div class="flex gap-1">
+              <input v-model.number="form.target_abv" type="number" min="0" step="0.1" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500" placeholder="e.g. 5.2" aria-label="Target ABV" />
+              <button type="button" @click="calculateTargetAbv" :disabled="!canCalculateTargetAbv" class="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded text-xs font-bold whitespace-nowrap disabled:opacity-50">Calculate ABV</button>
+            </div>
+            <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">Uses (OG − FG) × 131.25.</p>
           </div>
         </div>
 
@@ -53,7 +57,21 @@
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1.5">Brewing steps</label>
-          <textarea v-model="form.steps" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500 text-sm" rows="5" placeholder="Add one step per line..."></textarea>
+          <div class="space-y-2">
+            <div v-for="(step, index) in form.steps" :key="index" class="p-2 border border-gray-200 dark:border-gray-700 rounded-md">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-gray-500 dark:text-gray-400">Step {{ index + 1 }}</span>
+                <div class="flex gap-1">
+                  <button type="button" @click="moveStep(index, -1)" :disabled="index === 0" class="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-xs disabled:opacity-40" :aria-label="`Move step ${index + 1} up`">↑</button>
+                  <button type="button" @click="moveStep(index, 1)" :disabled="index === form.steps.length - 1" class="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-xs disabled:opacity-40" :aria-label="`Move step ${index + 1} down`">↓</button>
+                  <button type="button" @click="removeStep(index)" class="px-2 py-1 bg-red-50 dark:bg-red-900/30 text-red-600 rounded text-xs" :aria-label="`Remove step ${index + 1}`">×</button>
+                </div>
+              </div>
+              <textarea v-model="form.steps[index]" class="w-full p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-1 focus:ring-pink-500 focus:border-pink-500 text-sm" rows="2" :aria-label="`Brewing step ${index + 1}`" :placeholder="`Describe step ${index + 1}...`"></textarea>
+            </div>
+            <p v-if="form.steps.length === 0" class="text-xs text-gray-500 dark:text-gray-400">No steps added.</p>
+            <button type="button" @click="addStep" class="w-full py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-md font-bold text-sm">+ Add step</button>
+          </div>
         </div>
       </div>
 
@@ -71,17 +89,25 @@
         </div>
 
         <div v-else class="space-y-2">
-          <div v-for="(item, index) in form.items" :key="index" class="flex items-center justify-between p-2 bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700">
-            <div>
-              <div class="font-bold text-sm text-gray-800 dark:text-gray-100">{{ getItemName(item.item_id) }}</div>
-              <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                <span class="bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded text-gray-700 dark:text-gray-200 font-mono font-medium">{{ item.quantity }}</span> {{ item.unit }}
-                <span v-if="item.addition_time"> · {{ item.addition_time }}</span>
-              </div>
+          <div v-for="entry in sortedItems" :key="entry.index" class="space-y-2 p-2 bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700">
+            <div class="flex items-center justify-between gap-2">
+              <select v-model="form.items[entry.index].item_id" class="min-w-0 flex-1 p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 dark:text-white text-sm" aria-label="Ingredient item">
+                <option v-if="!allItems.some(available => available.id === form.items[entry.index].item_id)" :value="form.items[entry.index].item_id">{{ getItemName(form.items[entry.index].item_id) }}</option>
+                <option v-for="available in availableItems" :key="available.id" :value="available.id">{{ available.name }}</option>
+              </select>
+              <button type="button" @click="removeItem(entry.index)" class="w-8 h-8 shrink-0 bg-red-50 dark:bg-red-900/30 text-red-500 rounded text-sm hover:bg-red-100" :aria-label="`Remove ${getItemName(form.items[entry.index].item_id)}`">×</button>
             </div>
-            <button type="button" @click="removeItem(index)" class="w-6 h-6 flex items-center justify-center bg-red-50 dark:bg-red-900/30 text-red-500 rounded text-xs hover:bg-red-100">
-              ×
-            </button>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-[11px] text-gray-500 dark:text-gray-400">Quantity
+                <input v-model.number="form.items[entry.index].quantity" type="number" min="0" step="any" class="w-full mt-1 p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 dark:text-white text-sm" :aria-label="`Quantity for ${getItemName(form.items[entry.index].item_id)}`" />
+              </label>
+              <label class="text-[11px] text-gray-500 dark:text-gray-400">Unit
+                <input v-model="form.items[entry.index].unit" type="text" class="w-full mt-1 p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 dark:text-white text-sm" aria-label="Ingredient unit" />
+              </label>
+              <label class="col-span-2 text-[11px] text-gray-500 dark:text-gray-400">Addition timing
+                <input v-model="form.items[entry.index].addition_time" type="text" class="w-full mt-1 p-2 border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 dark:text-white text-sm" placeholder="e.g. 60 min boil, whirlpool, dry hop" aria-label="Ingredient addition timing" />
+              </label>
+            </div>
           </div>
         </div>
         <div v-if="ingredientTotals.length" class="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
@@ -173,7 +199,7 @@ const form = reactive({
   target_fg: null,
   target_abv: null,
   description: '',
-  steps: '',
+  steps: [],
   items: []
 });
 
@@ -195,6 +221,38 @@ const ingredientTotals = computed(() => {
   return [...totals.values()];
 });
 
+const sortedItems = computed(() => form.items
+  .map((item, index) => ({ item, index }))
+  .sort((a, b) => {
+    const timeA = (a.item.addition_time || '').trim();
+    const timeB = (b.item.addition_time || '').trim();
+    if (!timeA) return timeB ? 1 : a.index - b.index;
+    if (!timeB) return -1;
+    return timeA.localeCompare(timeB, undefined, { numeric: true, sensitivity: 'base' }) || a.index - b.index;
+  }));
+
+const canCalculateTargetAbv = computed(() => {
+  const og = Number(form.target_og);
+  const fg = Number(form.target_fg);
+  return form.target_og !== null && form.target_og !== '' && form.target_fg !== null && form.target_fg !== '' &&
+    Number.isFinite(og) && Number.isFinite(fg) && og >= fg && fg >= 0;
+});
+
+const calculateTargetAbv = () => {
+  if (canCalculateTargetAbv.value) {
+    form.target_abv = Number(((Number(form.target_og) - Number(form.target_fg)) * 131.25).toFixed(1));
+  }
+};
+
+const addStep = () => form.steps.push('');
+const removeStep = (index) => form.steps.splice(index, 1);
+const moveStep = (index, direction) => {
+  const target = index + direction;
+  if (target < 0 || target >= form.steps.length) return;
+  const [step] = form.steps.splice(index, 1);
+  form.steps.splice(target, 0, step);
+};
+
 // Load data
 onMounted(async () => {
   allItems.value = await ItemRepository.getAll();
@@ -211,7 +269,9 @@ onMounted(async () => {
       form.target_fg = recipe.target_fg ?? null;
       form.target_abv = recipe.target_abv ?? null;
       form.description = recipe.description;
-      form.steps = recipe.steps ?? '';
+      form.steps = Array.isArray(recipe.steps)
+        ? [...recipe.steps]
+        : (recipe.steps || '').split(/\r?\n/).filter(step => step.length > 0);
       const items = await RecipeRepository.getItems(recipe.id);
       form.items = items.map(i => ({
         item_id: i.item_id,
