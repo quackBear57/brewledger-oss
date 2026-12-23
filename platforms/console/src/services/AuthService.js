@@ -18,6 +18,7 @@ export const AuthService = {
         maxLocations: localStorage.getItem('maxLocations'),
         userName: localStorage.getItem('userName'),
         role: localStorage.getItem('userRole'),
+        breweries: JSON.parse(localStorage.getItem('breweries') || '[]'),
         lastSyncTimestamp: localStorage.getItem('lastSyncTimestamp'),
         trialEndsAt: localStorage.getItem('trialEndsAt'),
         subscriptionPlan: localStorage.getItem('subscriptionPlan'),
@@ -62,6 +63,7 @@ export const AuthService = {
     openDatabaseFor(session.orgId, session.userId);
     if (session.maxLocations) localStorage.setItem('maxLocations', session.maxLocations);
     if (session.userName) localStorage.setItem('userName', session.userName);
+    if (session.breweries) localStorage.setItem('breweries', JSON.stringify(session.breweries));
     if (session.role) localStorage.setItem('userRole', session.role);
     if (session.deviceId) localStorage.setItem('device_id', session.deviceId);
     if (session.lastSyncTimestamp) localStorage.setItem('lastSyncTimestamp', session.lastSyncTimestamp);
@@ -80,6 +82,7 @@ export const AuthService = {
     localStorage.removeItem('orgName');
     localStorage.removeItem('userName');
     localStorage.removeItem('userRole');
+    localStorage.removeItem('breweries');
     localStorage.removeItem('lastSyncTimestamp');
     localStorage.removeItem('trialEndsAt');
     localStorage.removeItem('subscriptionPlan');

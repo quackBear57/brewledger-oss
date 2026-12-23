@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { AuthService } from '../services/AuthService'
 import { TUTORIAL_STORAGE_KEY_PREFIX } from '../services/tutorial/tutorialSteps'
 import { getRuntimeConfig } from '../config'
+import { useSession } from '../composables/useSession'
 
 // Import views
 import Landing from '../views/Landing.vue'
@@ -160,7 +161,7 @@ router.beforeEach(async (to, from, next) => {
     // In the background, so pages open at once and also work offline
     if (Date.now() - lastSessionCheck > SESSION_CHECK_MS) {
       lastSessionCheck = Date.now()
-      AuthService.checkAuth()
+      AuthService.checkAuth().then(useSession().refreshSession)
     }
 
     // Check subscription status

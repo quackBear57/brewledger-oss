@@ -85,6 +85,8 @@
             </div>
           </div>
 
+          <BrewerySwitcher />
+
           <!-- Navigation (grouped) -->
           <nav class="console-sidebar-nav flex-1">
             <div v-for="group in navGroups" :key="group.label" class="console-sidebar-group">
@@ -208,6 +210,7 @@ import { requestPersistence } from './composables/useDeviceStorage'
 import { SyncService } from './services/SyncService'
 import { SITE_BASE_URL } from './config'
 import ModalDialog from './components/ModalDialog.vue'
+import BrewerySwitcher from './components/BrewerySwitcher.vue'
 import UpdatePrompt from './components/UpdatePrompt.vue'
 import TutorialShell from './components/tutorial/TutorialShell.vue'
 import { useModal } from './composables/useModal'

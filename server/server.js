@@ -21,6 +21,7 @@ const { welcomeEmail, inviteEmail, resetPasswordEmail } = require('./email/templ
 const { createValidateEntity } = require('./middleware/validation');
 const { createSync } = require('./lib/sync');
 const { initDb } = require('./init_db');
+const { ROLES, createMemberships } = require('./lib/memberships');
 const { createResetTokenForUser, validateResetToken, markTokenUsed } = require('./auth/resetService');
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -426,6 +427,8 @@ function createApp(config = {}) {
     return crypto.randomBytes(32).toString('hex');
   };
 
+  const memberships = createMemberships({ run, get, all });
+
   const authMiddleware = async (req, res, next) => {
     const authHeader = req.headers['authorization'];
     if (!authHeader) return res.status(401).json({ error: 'Missing authorization header' });
@@ -449,15 +452,32 @@ function createApp(config = {}) {
       }
 
       const user = await get('SELECT deleted FROM users WHERE id = ?', [session.user_id]);
-      if (user?.deleted) return res.status(401).json({ error: 'Invalid or expired token' });
+      const role = await memberships.roleIn(session.org_id, session.user_id);
+      if (user?.deleted || !role) return res.status(401).json({ error: 'Invalid or expired token' });
 
       req.user = session;
+      req.user.role = role;
       req.user.userId = session.user_id; // map snake_case to camelCase if needed
       req.user.orgId = session.org_id;
       next();
     } catch (e) {
       return res.status(500).json({ error: 'Database error' });
     }
+  };
+
+  /** For routes only a brewery's admins may use. Goes after authMiddleware. */
+  const requireAdmin = (req, res, next) => (
+    req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Only a brewery admin can do this' })
+  );
+
+  /** Start a session for one brewery and return what the client needs. */
+  const startSession = async (user, orgId) => {
+    const token = generateToken();
+    await run('INSERT INTO sessions (token, user_id, org_id, created_at) VALUES (?, ?, ?, ?)',
+      [token, user.id, orgId, new Date().toISOString()]);
+    // Next sign-in opens the same brewery
+    await run('UPDATE users SET org_id = ? WHERE id = ?', [orgId, user.id]);
+    return { token, ...(await describeSession(user, orgId)) };
   };
 
   // ========================================================
@@ -559,6 +579,103 @@ function createApp(config = {}) {
     return [...userMilestones, forcedLast];
   }
 
+  /** Create a brewery with its default categories, milestones and items, and make `user` its admin. */
+  const createBrewery = async (name, user) => {
+    const orgId = uuidv4();
+    const now = new Date().toISOString();
+    const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    await run('INSERT INTO orgs (id, name, created_at, created_by_user_id, created_by_user_name, trial_ends_at, subscription_plan, subscription_status, max_locations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', 
+      [orgId, name, now, user.id, user.name, trialEndsAt, 'subscription', 'trialing', 100]);
+    await memberships.set(orgId, user.id, 'admin');
+
+    // Seed Default Categories (including TTB beer category - system, undeletable)
+    const standards = ['Malt / Grain', 'Hops', 'Yeast', 'Adjuncts', 'Chemicals', 'Packaging', 'Merch', 'Other'];
+    const BEER_CATEGORY_NAME = 'Finished Beer';
+    for (const catName of standards) {
+      const catId = uuidv4();
+      const catEntity = {
+        id: catId,
+        name: catName,
+        org_id: orgId,
+        created_at: now,
+        updated_at: now,
+        server_updated_at: now,
+        sync_status: 'synced',
+        version: 1
+      };
+      const catData = JSON.stringify(catEntity);
+      await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+        [catId, orgId, now, now, 1, catData]);
+    }
+    // TTB beer category (system, cannot be deleted); used for beer-item filtering and Finished Beer item
+    const beerCatId = uuidv4();
+    const beerCatEntity = {
+      id: beerCatId,
+      name: BEER_CATEGORY_NAME,
+      org_id: orgId,
+      created_at: now,
+      updated_at: now,
+      server_updated_at: now,
+      sync_status: 'synced',
+      version: 1,
+      is_system: true
+    };
+    await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+      [beerCatId, orgId, now, now, 1, JSON.stringify(beerCatEntity)]);
+
+    // Default milestone template for new orgs (clients sync this; they no longer create it)
+    const defaultTemplateId = uuidv4();
+    const defaultTemplateEntity = {
+      id: defaultTemplateId,
+      org_id: orgId,
+      name: 'Default',
+      milestones: buildDefaultMilestoneTemplateMilestones(),
+      is_default: true,
+      updated_at: now,
+      version: 1
+    };
+    await run('INSERT INTO milestone_templates (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+      [defaultTemplateId, orgId, now, now, 1, JSON.stringify(defaultTemplateEntity)]);
+
+    // No default Finished Beer item is created for new orgs. Beer items are created per-recipe/per-batch
+    // when needed (e.g. Mark Production Complete). Existing orgs may have been given one by migration.
+
+    // Default packaging items for keg packaging flow (Mark Production Complete)
+    const DEFAULT_PACKAGING_ITEMS = [
+      { name: 'Empty 1/6th bbl keg', category: 'Packaging', unit: 'ea' },
+      { name: 'Empty 1/2 bbl keg', category: 'Packaging', unit: 'ea' }
+    ];
+    const catRows = await all('SELECT id, data FROM categories WHERE org_id = ?', [orgId]);
+    const packagingCatId = catRows.find(r => {
+      try {
+        const d = JSON.parse(r.data || '{}');
+        return d.name === 'Packaging';
+      } catch (_) { return false; }
+    })?.id;
+    if (packagingCatId) {
+      for (const it of DEFAULT_PACKAGING_ITEMS) {
+        const itemId = uuidv4();
+        const itemEntity = {
+          id: itemId,
+          name: it.name,
+          category: it.category,
+          unit: it.unit,
+          org_id: orgId,
+          created_at: now,
+          updated_at: now,
+          server_updated_at: now,
+          sync_status: 'synced',
+          version: 1,
+          currency: 'USD'
+        };
+        await run('INSERT INTO items (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+          [itemId, orgId, now, now, 1, JSON.stringify(itemEntity)]);
+      }
+    }
+    return orgId;
+  };
+
   app.post('/api/auth/register-org', authLimiter, async (req, res) => {
     const { orgName, email, password, adminName } = req.body;
     if (!orgName || !email || !password || !adminName) {
@@ -571,120 +688,12 @@ function createApp(config = {}) {
         return res.status(400).json({ error: 'Email already registered' });
       }
 
-      const orgId = uuidv4();
       const userId = uuidv4();
       const passwordHash = await bcrypt.hash(password, 10);
-      const now = new Date().toISOString();
-      const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-      await run('INSERT INTO orgs (id, name, created_at, created_by_user_id, created_by_user_name, trial_ends_at, subscription_plan, subscription_status, max_locations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', 
-        [orgId, orgName, now, userId, adminName, trialEndsAt, 'subscription', 'trialing', 100]);
-      await run('INSERT INTO users (id, org_id, email, password_hash, created_at, name, role) VALUES (?, ?, ?, ?, ?, ?, ?)', 
-        [userId, orgId, email, passwordHash, now, adminName, 'admin']);
-
-      // Seed Default Categories (including TTB beer category - system, undeletable)
-      const standards = ['Malt / Grain', 'Hops', 'Yeast', 'Adjuncts', 'Chemicals', 'Packaging', 'Merch', 'Other'];
-      const BEER_CATEGORY_NAME = 'Finished Beer';
-      for (const catName of standards) {
-        const catId = uuidv4();
-        const catEntity = {
-          id: catId,
-          name: catName,
-          org_id: orgId,
-          created_at: now,
-          updated_at: now,
-          server_updated_at: now,
-          sync_status: 'synced',
-          version: 1
-        };
-        const catData = JSON.stringify(catEntity);
-        await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-          [catId, orgId, now, now, 1, catData]);
-      }
-      // TTB beer category (system, cannot be deleted); used for beer-item filtering and Finished Beer item
-      const beerCatId = uuidv4();
-      const beerCatEntity = {
-        id: beerCatId,
-        name: BEER_CATEGORY_NAME,
-        org_id: orgId,
-        created_at: now,
-        updated_at: now,
-        server_updated_at: now,
-        sync_status: 'synced',
-        version: 1,
-        is_system: true
-      };
-      await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-        [beerCatId, orgId, now, now, 1, JSON.stringify(beerCatEntity)]);
-
-      // Default milestone template for new orgs (clients sync this; they no longer create it)
-      const defaultTemplateId = uuidv4();
-      const defaultTemplateEntity = {
-        id: defaultTemplateId,
-        org_id: orgId,
-        name: 'Default',
-        milestones: buildDefaultMilestoneTemplateMilestones(),
-        is_default: true,
-        updated_at: now,
-        version: 1
-      };
-      await run('INSERT INTO milestone_templates (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-        [defaultTemplateId, orgId, now, now, 1, JSON.stringify(defaultTemplateEntity)]);
-
-      // No default Finished Beer item is created for new orgs. Beer items are created per-recipe/per-batch
-      // when needed (e.g. Mark Production Complete). Existing orgs may have been given one by migration.
-
-      // Default packaging items for keg packaging flow (Mark Production Complete)
-      const DEFAULT_PACKAGING_ITEMS = [
-        { name: 'Empty 1/6th bbl keg', category: 'Packaging', unit: 'ea' },
-        { name: 'Empty 1/2 bbl keg', category: 'Packaging', unit: 'ea' }
-      ];
-      const catRows = await all('SELECT id, data FROM categories WHERE org_id = ?', [orgId]);
-      const packagingCatId = catRows.find(r => {
-        try {
-          const d = JSON.parse(r.data || '{}');
-          return d.name === 'Packaging';
-        } catch (_) { return false; }
-      })?.id;
-      if (packagingCatId) {
-        for (const it of DEFAULT_PACKAGING_ITEMS) {
-          const itemId = uuidv4();
-          const itemEntity = {
-            id: itemId,
-            name: it.name,
-            category: it.category,
-            unit: it.unit,
-            org_id: orgId,
-            created_at: now,
-            updated_at: now,
-            server_updated_at: now,
-            sync_status: 'synced',
-            version: 1,
-            currency: 'USD'
-          };
-          await run('INSERT INTO items (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-            [itemId, orgId, now, now, 1, JSON.stringify(itemEntity)]);
-        }
-      }
-
-      const token = generateToken();
-      await run('INSERT INTO sessions (token, user_id, org_id, created_at) VALUES (?, ?, ?, ?)',
-        [token, userId, orgId, now]);
-
-      const org = await get('SELECT max_locations FROM orgs WHERE id = ?', [orgId]);
-      const maxLocations = org != null && org.max_locations != null ? org.max_locations : 100;
-      res.json({
-        token,
-        orgId,
-        userId,
-        orgName,
-        userName: adminName,
-        role: 'admin',
-        maxLocations,
-        trialEndsAt,
-        subscriptionPlan: 'subscription',
-        subscriptionStatus: 'trialing'
-      });
+      await run('INSERT INTO users (id, email, password_hash, created_at, name) VALUES (?, ?, ?, ?, ?)',
+        [userId, email, passwordHash, new Date().toISOString(), adminName]);
+      const orgId = await createBrewery(orgName, { id: userId, name: adminName });
+      res.json(await startSession({ id: userId, name: adminName }, orgId));
       try {
         const { subject, text, html } = welcomeEmail({ userName: adminName, orgName });
         await sendEmail({ to: email, subject, text, html });
@@ -705,7 +714,8 @@ function createApp(config = {}) {
       userId: user.id,
       orgName: org ? org.name : 'Unknown Org',
       userName: user.name || '',
-      role: user.role || 'user',
+      role: await memberships.roleIn(orgId, user.id),
+      breweries: await memberships.breweriesOf(user.id),
       maxLocations: org != null && org.max_locations != null ? org.max_locations : 100,
       trialEndsAt: org ? org.trial_ends_at : null,
       subscriptionPlan: org ? org.subscription_plan : 'subscription',
@@ -718,6 +728,40 @@ function createApp(config = {}) {
       const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
       if (!user) return res.status(401).json({ error: 'Invalid or expired token' });
       res.json(await describeSession(user, req.user.orgId));
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  /** The brewery to open at sign-in: the last one used, if still a member. */
+  const openingBrewery = async (user) => {
+    const breweries = await memberships.breweriesOf(user.id);
+    return (breweries.find(b => b.id === user.org_id) || breweries[0])?.id || null;
+  };
+
+  app.post('/api/session/switch', authMiddleware, async (req, res) => {
+    try {
+      const { orgId } = req.body;
+      if (!orgId || !(await memberships.roleIn(orgId, req.user.userId))) {
+        return res.status(403).json({ error: 'You are not a member of that brewery' });
+      }
+      const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
+      const session = await startSession(user, orgId);
+      await run('DELETE FROM sessions WHERE token = ?', [req.user.token]);
+      res.json(session);
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  app.post('/api/orgs', authMiddleware, async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name) return res.status(400).json({ error: 'Enter a name for the brewery' });
+    try {
+      const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
+      res.json({ orgId: await createBrewery(name, user) });
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });
@@ -739,12 +783,9 @@ function createApp(config = {}) {
         return res.status(401).json({ error: 'Invalid credentials' });
       }
 
-      const token = generateToken();
-      const now = new Date().toISOString();
-      await run('INSERT INTO sessions (token, user_id, org_id, created_at) VALUES (?, ?, ?, ?)',
-        [token, user.id, user.org_id, now]);
-      
-      res.json({ token, ...(await describeSession(user, user.org_id)) });
+      const orgId = await openingBrewery(user);
+      if (!orgId) return res.status(403).json({ error: 'You are not a member of any brewery. Ask an admin to add you.' });
+      res.json(await startSession(user, orgId));
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });
@@ -756,6 +797,7 @@ function createApp(config = {}) {
       const userId = req.user.userId;
       await run('UPDATE users SET deleted = 1 WHERE id = ?', [userId]);
       await run('DELETE FROM sessions WHERE user_id = ?', [userId]);
+      await run('DELETE FROM memberships WHERE user_id = ?', [userId]);
       res.json({ message: 'Account deleted' });
     } catch (e) {
       console.error(e);
@@ -763,31 +805,39 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/auth/invite', authMiddleware, async (req, res) => {
-    const { email, password, name } = req.body;
-    if (!email || !password || !name) return res.status(400).json({ error: 'Missing fields' });
+  /** Give someone access to this brewery, creating their account if they are new. */
+  app.post('/api/auth/invite', authMiddleware, requireAdmin, async (req, res) => {
+    const { password, role = 'user' } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    if (!email) return res.status(400).json({ error: 'Enter an email address' });
+    if (!ROLES.includes(role)) return res.status(400).json({ error: 'Unknown role' });
 
     try {
-      // Check if requesting user is admin
-      const requestingUser = await get('SELECT role FROM users WHERE id = ?', [req.user.userId]);
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admin can invite users' });
+      const { orgId } = req.user;
+      const existing = await get('SELECT id, deleted FROM users WHERE email = ?', [email]);
+      if (existing && !existing.deleted) {
+        const member = (await memberships.membersOf(orgId)).find(m => m.id === existing.id);
+        if (member?.added_here) return res.status(400).json({ error: 'This person is already in your brewery' });
+        await memberships.set(orgId, existing.id, role);
+        return res.json({ userId: existing.id, existing: true, message: 'Added. They sign in with their own password.' });
       }
+      if (!name || !password) return res.status(400).json({ error: 'This person is new. Enter their name and a temporary password.' });
 
-      const existing = await get('SELECT id FROM users WHERE email = ?', [email]);
-      if (existing) return res.status(400).json({ error: 'Email already registered' });
-
-      const userId = uuidv4();
+      const userId = existing?.id || uuidv4();
       const passwordHash = await bcrypt.hash(password, 10);
-      const now = new Date().toISOString();
+      if (existing) {
+        await run('UPDATE users SET name = ?, password_hash = ?, deleted = 0 WHERE id = ?', [name, passwordHash, userId]);
+      } else {
+        await run('INSERT INTO users (id, org_id, email, password_hash, created_at, name) VALUES (?, ?, ?, ?, ?, ?)',
+          [userId, orgId, email, passwordHash, new Date().toISOString(), name]);
+      }
+      await memberships.set(orgId, userId, role);
 
-      await run('INSERT INTO users (id, org_id, email, password_hash, created_at, name, role) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [userId, req.user.orgId, email, passwordHash, now, name, 'user']);
-
-      res.json({ userId, message: 'User created' });
+      res.json({ userId, existing: false, message: 'User created' });
       const loginUrl = RESET_BASE_URL.replace(/\/reset.*$/, '') + '/login';
       try {
-        const orgRow = await get('SELECT name FROM orgs WHERE id = ?', [req.user.orgId]);
+        const orgRow = await get('SELECT name FROM orgs WHERE id = ?', [orgId]);
         const orgName = orgRow ? orgRow.name : 'your organization';
         const { subject, text, html } = inviteEmail({ orgName, inviteeName: name, inviteeEmail: email, temporaryPassword: password, loginUrl });
         await sendEmail({ to: email, subject, text, html });
@@ -800,58 +850,49 @@ function createApp(config = {}) {
     }
   });
 
-  app.get('/api/users', authMiddleware, async (req, res) => {
+  app.get('/api/users', authMiddleware, requireAdmin, async (req, res) => {
     try {
-      const requestingUser = await get(
-        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.user.userId, req.user.orgId]
-      );
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admin can list users' });
-      }
-      const rows = await all(
-        'SELECT id, name, email, role, created_at FROM users WHERE org_id = ? AND (deleted IS NULL OR deleted = 0) ORDER BY created_at ASC',
-        [req.user.orgId]
-      );
-      res.json({ users: rows });
+      const members = await memberships.membersOf(req.user.orgId);
+      res.json({ users: members.map(({ from_groups, added_here, ...u }) => ({ ...u, fromGroups: !!from_groups, addedHere: !!added_here })) });
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });
     }
   });
 
-  app.patch('/api/users/:userId', authMiddleware, async (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const isLastAdmin = (members, userId) => members.every(m => m.role !== 'admin' || m.id === userId);
+
+  /** Change a member's role here, or their name and email. */
+  app.patch('/api/users/:userId', authMiddleware, requireAdmin, async (req, res) => {
+    const { name, email, role } = req.body || {};
+    const changesPerson = name !== undefined || email !== undefined;
+    if (changesPerson && (!String(name || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim()))) {
       return res.status(400).json({ error: 'Name and a valid email are required' });
     }
+    if (role !== undefined && !ROLES.includes(role)) return res.status(400).json({ error: 'Unknown role' });
 
     try {
-      const requestingUser = await get(
-        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.user.userId, req.user.orgId]
-      );
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admins can update users' });
+      const { orgId, userId: myId } = req.user;
+      const members = await memberships.membersOf(orgId);
+      const member = members.find(m => m.id === req.params.userId);
+      if (!member) return res.status(404).json({ error: 'User not found' });
+
+      if (role !== undefined && role !== member.role) {
+        if (!member.added_here) return res.status(400).json({ error: 'This role comes from their sign-in groups. Change it there.' });
+        if (role !== 'admin' && isLastAdmin(members, member.id)) {
+          return res.status(400).json({ error: 'The brewery must have at least one admin' });
+        }
+        await memberships.set(orgId, member.id, role);
       }
-
-      const user = await get(
-        'SELECT id FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.params.userId, req.user.orgId]
-      );
-      if (!user) return res.status(404).json({ error: 'User not found' });
-
-      const existing = await get(
-        'SELECT id FROM users WHERE email = ? AND id != ?',
-        [email, user.id]
-      );
-      if (existing) return res.status(400).json({ error: 'Email already registered' });
-
-      await run(
-        'UPDATE users SET name = ?, email = ? WHERE id = ? AND org_id = ?',
-        [name, email, user.id, req.user.orgId]
-      );
+      if (changesPerson && (name.trim() !== member.name || email.trim() !== member.email)) {
+        // The email controls password resets, so one brewery must not change it for another's member
+        if (member.id !== myId && (await memberships.breweriesOf(member.id)).length > 1) {
+          return res.status(403).json({ error: 'This person also belongs to another brewery, so their name and email cannot be changed here' });
+        }
+        const taken = await get('SELECT id FROM users WHERE email = ? AND id != ?', [email.trim(), member.id]);
+        if (taken) return res.status(400).json({ error: 'Email already registered' });
+        await run('UPDATE users SET name = ?, email = ? WHERE id = ?', [name.trim(), email.trim(), member.id]);
+      }
       res.json({ message: 'User updated' });
     } catch (e) {
       console.error('[users] update failed:', e);
@@ -859,38 +900,18 @@ function createApp(config = {}) {
     }
   });
 
-  app.delete('/api/users/:userId', authMiddleware, async (req, res) => {
+  /** Take away access to this brewery. The person's account and other breweries are untouched. */
+  app.delete('/api/users/:userId', authMiddleware, requireAdmin, async (req, res) => {
     try {
-      const requestingUser = await get(
-        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.user.userId, req.user.orgId]
-      );
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admins can remove users' });
-      }
-      if (req.params.userId === req.user.userId) {
-        return res.status(400).json({ error: 'You cannot remove your own account' });
-      }
-
-      const user = await get(
-        'SELECT id, role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.params.userId, req.user.orgId]
-      );
-      if (!user) return res.status(404).json({ error: 'User not found' });
-
-      if (user.role === 'admin') {
-        const admins = await get(
-          'SELECT COUNT(*) AS count FROM users WHERE org_id = ? AND role = ? AND (deleted IS NULL OR deleted = 0)',
-          [req.user.orgId, 'admin']
-        );
-        if (admins.count <= 1) {
-          return res.status(400).json({ error: 'The organization must have at least one admin' });
-        }
-      }
-
-      await run('UPDATE users SET deleted = 1 WHERE id = ? AND org_id = ?', [user.id, req.user.orgId]);
-      await run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
-      res.json({ message: 'User removed' });
+      const { orgId, userId: myId } = req.user;
+      if (req.params.userId === myId) return res.status(400).json({ error: 'You cannot remove your own account' });
+      const members = await memberships.membersOf(orgId);
+      const member = members.find(m => m.id === req.params.userId);
+      if (!member) return res.status(404).json({ error: 'User not found' });
+      if (!member.added_here) return res.status(400).json({ error: 'Their access comes from their sign-in groups. Remove it there.' });
+      if (isLastAdmin(members, member.id)) return res.status(400).json({ error: 'The brewery must have at least one admin' });
+      await memberships.removeManual(orgId, member.id);
+      res.json({ message: member.from_groups ? 'Removed here, but their sign-in groups still give them access' : 'User removed' });
     } catch (e) {
       console.error('[users] remove failed:', e);
       res.status(500).json({ error: 'Server error' });
@@ -948,7 +969,7 @@ function createApp(config = {}) {
   // Billing Routes
   // ========================================================
 
-  app.post('/api/billing/create-checkout-session', authMiddleware, async (req, res) => {
+  app.post('/api/billing/create-checkout-session', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
@@ -982,7 +1003,7 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/billing/confirm-subscription', authMiddleware, async (req, res) => {
+  app.post('/api/billing/confirm-subscription', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
@@ -1014,7 +1035,7 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/billing/cancel-subscription', authMiddleware, async (req, res) => {
+  app.post('/api/billing/cancel-subscription', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
@@ -1059,7 +1080,7 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/billing/create-portal-session', authMiddleware, async (req, res) => {
+  app.post('/api/billing/create-portal-session', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
@@ -1105,7 +1126,7 @@ function createApp(config = {}) {
   // Organization Settings Routes
   // ========================================================
 
-  app.put('/api/orgs/:orgId/brewery-info', authMiddleware, async (req, res) => {
+  app.put('/api/orgs/:orgId/brewery-info', authMiddleware, requireAdmin, async (req, res) => {
     const { orgId } = req.params;
     const { userId, orgId: userOrgId } = req.user;
 
@@ -1356,7 +1377,7 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/integrations/qbo/authorize-url', authMiddleware, async (req, res) => {
+  app.post('/api/integrations/qbo/authorize-url', authMiddleware, requireAdmin, async (req, res) => {
     if (!qboConfig.clientId || !qboConfig.clientSecret) {
       return res.status(400).json({ error: 'QBO_CLIENT_ID/SECRET not configured on server' });
     }
@@ -1364,7 +1385,7 @@ function createApp(config = {}) {
     res.json({ url: buildQboAuthUrl(state), state });
   });
 
-  app.post('/api/integrations/qbo/exchange', authMiddleware, async (req, res) => {
+  app.post('/api/integrations/qbo/exchange', authMiddleware, requireAdmin, async (req, res) => {
     try {
       const { code, realmId } = req.body;
       if (!code || !realmId) return res.status(400).json({ error: 'Missing code or realmId' });
@@ -1420,7 +1441,7 @@ function createApp(config = {}) {
     `);
   });
 
-  app.post('/api/integrations/qbo/disconnect', authMiddleware, async (req, res) => {
+  app.post('/api/integrations/qbo/disconnect', authMiddleware, requireAdmin, async (req, res) => {
     try {
       await deleteQboConnection(req.user.orgId);
       res.json({ disconnected: true });

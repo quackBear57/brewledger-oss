@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import Dexie from 'dexie'
 import axios from 'axios'
-import { db, resetDatabase, openDatabaseFor, importLegacyDatabase } from '../db'
+import { db, resetDatabase, openDatabaseFor, importLegacyDatabase, removeSentDatabases } from '../db'
 import { SyncService } from './SyncService'
 import { SyncRepository } from '../repositories/SyncRepository'
 import { VesselRepository } from '../repositories/VesselRepository'
@@ -178,5 +178,32 @@ describe('SyncService', () => {
     await importLegacyDatabase('other')
     expect(await db.vessels.count()).toBe(1)
     expect(await Dexie.exists('BrewsterConsoleDB')).toBe(false)
+  })
+})
+
+it('clears other breweries from the device at sign-out unless they have unsent changes', async () => {
+  for (const org of ['sent', 'unsent', 'open']) {
+    signIn(org, 'user')
+    await resetDatabase()
+    if (org === 'unsent') await newVessel()
+  }
+  await removeSentDatabases(['sent', 'unsent', 'open'], 'user')
+  const names = await Dexie.getDatabaseNames()
+  expect(names).not.toContain('brewledger-sent-user')
+  expect(names).toEqual(expect.arrayContaining(['brewledger-unsent-user', 'brewledger-open-user']))
+})
+
+describe('after another tab changes account', () => {
+  it("does not send this tab's changes as the other brewery's", async () => {
+    localStorage.clear()
+    signIn('org', 'user')
+    await resetDatabase()
+    axios.post.mockReset()
+    await newVessel()
+    localStorage.setItem('orgId', 'other-org')
+    localStorage.setItem('token', 'token-other-org')
+    await SyncService.sync()
+    expect(axios.post).not.toHaveBeenCalled()
+    expect(await db.vessels.where('sync_status').equals('pending').count()).toBe(1)
   })
 })

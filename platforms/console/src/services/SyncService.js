@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
-import { db, SYNC_TABLES, importLegacyDatabase } from '../db';
+import { db, SYNC_TABLES, importLegacyDatabase, isDatabaseFor } from '../db';
 import { AuthService } from './AuthService';
 import { LedgerRepository } from '../repositories/LedgerRepository';
 import { SyncRepository } from '../repositories/SyncRepository';
@@ -168,6 +168,8 @@ export const SyncService = {
   async runOnce() {
     const session = await AuthService.getSession();
     if (!session || !session.token) return;
+    // Another tab signed in to a different account; never send this one's changes as theirs
+    if (!isDatabaseFor(session.orgId, session.userId)) return;
     const database = db;
 
     this.isSyncing = true;

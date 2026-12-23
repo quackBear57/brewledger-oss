@@ -45,7 +45,7 @@
       </div>
 
       <!-- Settings Content -->
-      <div class="flex-1">
+      <div class="flex-1 min-w-0">
         <!-- General Settings -->
         <div v-if="activeTab === 'general'" class="space-y-8">
           <!-- Subscription Info -->
@@ -87,9 +87,19 @@
                   :value="session?.orgName || ''"
                   readonly
                 />
-                <p class="text-sm text-neutral-500 dark:text-stone-400 mt-1">Organization name is managed by the backend</p>
+                <p class="text-sm text-neutral-500 dark:text-stone-400 mt-1">An admin can change this under Brewery Information.</p>
               </div>
             </div>
+          </div>
+
+          <div class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
+            <h3 class="text-xl font-bold text-neutral-900 dark:text-stone-100 mb-2">Add a brewery</h3>
+            <p class="text-sm text-neutral-600 dark:text-stone-400 mb-4">Records are kept separately for each brewery. You become its admin and can switch between breweries from the menu.</p>
+            <form class="flex flex-wrap gap-2" @submit.prevent="addBrewery">
+              <input v-model="newBreweryName" type="text" class="input !w-64" placeholder="Brewery name" aria-label="Brewery name" required />
+              <button type="submit" class="btn btn-secondary text-sm" :disabled="addingBrewery">{{ addingBrewery ? 'Adding…' : 'Add brewery' }}</button>
+            </form>
+            <p v-if="breweryError" class="text-sm text-danger-600 dark:text-danger-400 mt-2" role="alert">{{ breweryError }}</p>
           </div>
 
           <div class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
@@ -215,7 +225,8 @@
 
             <!-- Actions -->
             <div class="flex flex-wrap gap-4">
-              <template v-if="!isPaidSubscriber">
+              <p v-if="!isAdmin" class="text-sm text-neutral-600 dark:text-stone-400">Only a brewery admin can manage billing.</p>
+              <template v-else-if="!isPaidSubscriber">
                 <p class="text-sm text-neutral-600 dark:text-stone-400 w-full mb-2">Subscribe to get full access to batch tracking, inventory, and the desktop console.</p>
                 <button
                   @click="startCheckout"
@@ -226,7 +237,7 @@
                 </button>
               </template>
               <button
-                v-if="hasStripeCustomer"
+                v-if="isAdmin && hasStripeCustomer"
                 @click="openPortal"
                 :disabled="billingLoading || !session?.token"
                 class="px-4 py-2 border border-neutral-300 dark:border-stone-600 text-neutral-700 dark:text-stone-300 rounded-lg hover:bg-neutral-100 dark:hover:bg-stone-700 disabled:opacity-50 transition-colors font-medium"
@@ -239,7 +250,8 @@
 
         <!-- Brewery Information -->
         <div v-if="activeTab === 'brewery'" class="space-y-8">
-          <BreweryInfoForm />
+          <BreweryInfoForm v-if="isAdmin" />
+          <p v-else class="text-neutral-600 dark:text-stone-400">Only a brewery admin can change these details.</p>
         </div>
 
         <!-- Locations (TTB stage) -->
@@ -347,7 +359,20 @@
                         />
                         <span v-else class="text-neutral-600 dark:text-stone-400">{{ user.email }}</span>
                       </td>
-                      <td class="capitalize text-neutral-600 dark:text-stone-400">{{ user.role || 'user' }}</td>
+                      <td class="text-neutral-600 dark:text-stone-400">
+                        <select
+                          v-if="user.addedHere"
+                          class="input !w-28 !py-1.5"
+                          :aria-label="`Role of ${user.name || user.email}`"
+                          :value="user.role"
+                          :disabled="userActionLoadingId === user.id"
+                          @change="changeRole(user, $event.target)"
+                        >
+                          <option value="user">User</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                        <template v-else>{{ user.role === 'admin' ? 'Admin' : 'User' }}</template>
+                      </td>
                       <td class="whitespace-nowrap">
                         <template v-if="editingUserId === user.id">
                           <button
@@ -378,8 +403,8 @@
                           <button
                             type="button"
                             @click="confirmRemoveUser(user)"
-                            :disabled="user.id === session?.userId || userActionLoadingId === user.id"
-                            :title="user.id === session?.userId ? 'You cannot remove your own account' : 'Remove this user'"
+                            :disabled="user.id === session?.userId || !user.addedHere || userActionLoadingId === user.id"
+                            :title="user.id === session?.userId ? 'You cannot remove your own account' : !user.addedHere ? 'Access comes from their sign-in groups' : 'Remove this user'"
                             class="text-sm font-medium text-danger-700 dark:text-danger-300 hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             {{ userActionLoadingId === user.id ? 'Removing…' : 'Remove' }}
@@ -399,7 +424,8 @@
 
               <!-- Add user form (admin only) -->
               <div class="mt-6 pt-6 border-t border-neutral-200 dark:border-stone-700">
-                <h4 class="text-lg font-semibold text-neutral-900 dark:text-stone-100 mb-4">Add new user</h4>
+                <h4 class="text-lg font-semibold text-neutral-900 dark:text-stone-100 mb-1">Add someone</h4>
+                <p class="text-sm text-neutral-600 dark:text-stone-400 mb-4">If they already use BrewLedger, only their email is needed.</p>
                 <div v-if="inviteError" class="mb-4 p-3 rounded-lg bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-700 text-danger-700 dark:text-danger-300 text-sm">{{ inviteError }}</div>
                 <div class="grid gap-4 max-w-md">
                   <div>
@@ -409,6 +435,13 @@
                   <div>
                     <label class="block text-sm font-medium text-neutral-700 dark:text-stone-300 mb-1">Email address</label>
                     <input v-model="inviteEmail" type="email" placeholder="Email address" class="w-full px-4 py-2 border border-neutral-300 dark:border-stone-600 rounded-lg bg-white dark:bg-stone-800 text-neutral-900 dark:text-stone-100" />
+                  </div>
+                  <div>
+                    <label class="block text-sm font-medium text-neutral-700 dark:text-stone-300 mb-1" for="invite-role">Role</label>
+                    <select id="invite-role" v-model="inviteRole" class="input">
+                      <option value="user">User: records day-to-day work</option>
+                      <option value="admin">Admin: also manages people, brewery details and billing</option>
+                    </select>
                   </div>
                   <div>
                     <label class="block text-sm font-medium text-neutral-700 dark:text-stone-300 mb-1">Temporary password</label>
@@ -422,10 +455,10 @@
                   <button
                     type="button"
                     @click="inviteUser"
-                    :disabled="inviteLoading || invitePasswordMismatch || !inviteName?.trim() || !inviteEmail?.trim() || !invitePassword"
+                    :disabled="inviteLoading || invitePasswordMismatch || !inviteEmail?.trim()"
                     class="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-500 disabled:opacity-50 transition-colors font-medium"
                   >
-                    {{ inviteLoading ? 'Creating…' : 'Create user' }}
+                    {{ inviteLoading ? 'Adding…' : 'Add to brewery' }}
                   </button>
                 </div>
               </div>
@@ -446,8 +479,10 @@ import axios from 'axios'
 import { API_BASE_URL, getRuntimeConfig } from '../config'
 import { useSession } from '../composables/useSession'
 import { SyncService } from '../services/SyncService'
+import { AuthService } from '../services/AuthService'
+import { createBrewery } from '../services/BreweryService'
 import { pendingCount, issueCount } from '../composables/useSync'
-import { db } from '../db'
+import { db, removeSentDatabases } from '../db'
 import { clearTokenCache } from '../router'
 import { UserService } from '../services/UserService'
 import BreweryInfoForm from '../components/BreweryInfoForm.vue'
@@ -475,9 +510,11 @@ async function handleLogout() {
 async function signOut({ removeData }) {
   SyncService.stopSyncLoop()
   clearTokenCache()
+  const { breweries, userId } = session.value
   await clearSession()
   // Shared tablets: leave nothing behind once everything is on the server
   if (removeData) await db.delete()
+  await removeSentDatabases(breweries.map(b => b.id), userId)
   window.location.href = '/login'
 }
 
@@ -486,6 +523,19 @@ function startTour() {
   tutorial.reset()
   tutorial.start()
   router.push('/dashboard')
+}
+const newBreweryName = ref('')
+const addingBrewery = ref(false)
+const breweryError = ref('')
+async function addBrewery() {
+  addingBrewery.value = true
+  breweryError.value = ''
+  try {
+    await createBrewery(newBreweryName.value.trim())
+  } catch (e) {
+    breweryError.value = e.message
+    addingBrewery.value = false
+  }
 }
 const providedModal = inject('modal', null)
 const showAlert = providedModal?.alert ?? ((title, message, variant) => { window.alert(`${title}: ${message}`) })
@@ -729,6 +779,7 @@ const usersLoading = ref(false)
 const usersError = ref(null)
 const inviteName = ref('')
 const inviteEmail = ref('')
+const inviteRole = ref('user')
 const invitePassword = ref('')
 const inviteConfirmPassword = ref('')
 const inviteError = ref(null)
@@ -758,7 +809,7 @@ async function loadUsers() {
 }
 
 async function inviteUser() {
-  if (!inviteName.value?.trim() || !inviteEmail.value?.trim() || !invitePassword.value) return
+  if (!inviteEmail.value?.trim()) return
   if (invitePasswordMismatch.value) {
     inviteError.value = 'Passwords do not match'
     return
@@ -766,22 +817,42 @@ async function inviteUser() {
   inviteError.value = null
   inviteLoading.value = true
   try {
-    await UserService.inviteUser({
+    const { message } = await UserService.inviteUser({
       name: inviteName.value.trim(),
       email: inviteEmail.value.trim(),
       password: invitePassword.value,
+      role: inviteRole.value,
     })
-    showAlert('Success', 'User created.', 'primary')
+    showAlert('Success', message, 'primary')
     inviteError.value = null
     inviteName.value = ''
     inviteEmail.value = ''
     invitePassword.value = ''
     inviteConfirmPassword.value = ''
+    inviteRole.value = 'user'
     await loadUsers()
   } catch (e) {
     inviteError.value = e.message || 'Failed to create user'
   } finally {
     inviteLoading.value = false
+  }
+}
+
+async function changeRole(user, select) {
+  usersActionError.value = ''
+  userActionLoadingId.value = user.id
+  try {
+    await UserService.setRole(user.id, select.value)
+    if (user.id === session.value?.userId) {
+      await AuthService.checkAuth()
+      await refreshSession()
+    }
+    await loadUsers()
+  } catch (e) {
+    usersActionError.value = e.message
+    select.value = user.role
+  } finally {
+    userActionLoadingId.value = null
   }
 }
 
@@ -828,7 +899,7 @@ function isValidUserEmail(email) {
 function confirmRemoveUser(user) {
   showConfirm(
     'Remove user',
-    `Remove ${user.name || user.email} from this organization? They will lose access immediately.`,
+    `Remove ${user.name || user.email} from this brewery? They lose access immediately. Their account and any other breweries are not affected.`,
     () => removeUser(user),
     'danger',
     'Remove user'
@@ -839,8 +910,8 @@ async function removeUser(user) {
   usersActionError.value = ''
   userActionLoadingId.value = user.id
   try {
-    await UserService.removeUser(user.id)
-    showAlert('Success', 'User removed.', 'primary')
+    const { message } = await UserService.removeUser(user.id)
+    showAlert('Success', message, 'primary')
     await loadUsers()
   } catch (e) {
     usersActionError.value = e.message || 'Failed to remove user'

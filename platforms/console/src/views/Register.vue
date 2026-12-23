@@ -176,21 +176,7 @@ const register = async () => {
       password: password.value
     });
 
-    const { token, orgId, userId, userName, role, trialEndsAt, subscriptionPlan, subscriptionStatus } = res.data;
-    
-    await setSession({
-      token,
-      orgId,
-      userId,
-      orgName: orgName.value,
-      userName,
-      role,
-      trialEndsAt,
-      subscriptionPlan,
-      subscriptionStatus,
-      lastSeq: 0,
-      deviceId: await AuthService.getDeviceId()
-    });
+    await setSession({ ...res.data, deviceId: await AuthService.getDeviceId() });
 
     // Immediate sync so new org data (Finished Beer category/item, etc.) is in IndexedDB before dashboard
     if (!SyncService.syncIntervalId) {

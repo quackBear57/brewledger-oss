@@ -10,6 +10,11 @@ import App from './App.vue'
 import router from './router'
 import { importLegacyDatabase } from './db'
 
+// Signing in, out or switching brewery in one tab applies to all of them
+window.addEventListener('storage', ({ key, oldValue, newValue }) => {
+  if ((key === 'orgId' || key === 'userId') && oldValue !== newValue) window.location.reload()
+})
+
 const app = createApp(App)
 app.use(createHead())
 app.use(router)

@@ -47,7 +47,7 @@ flowchart LR
 - **Immutable ledger** — append-only `ledger_entries`; corrections via reversal entries.
 - **On-hand cache** — derived from ledger for fast inventory queries.
 - **Batches** — recipes, milestones, vessels, packaging runs tied to production.
-- **Organizations** — multi-user, org-scoped data; JWT-like session tokens.
+- **Breweries (`orgs`) and people** — `memberships` says who belongs to which brewery, as `admin` or `user`. A session is for one brewery; switching starts a new one. The server checks the membership on every request, so removing someone takes effect at once.
 
 ## Sync
 

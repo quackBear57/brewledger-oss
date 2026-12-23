@@ -110,22 +110,7 @@ const login = async () => {
       password: password.value
     });
 
-    const { token, orgId, userId, orgName, userName, role, trialEndsAt, subscriptionPlan, subscriptionStatus } = res.data;
-    
-    // Store session
-    await setSession({
-      token,
-      orgId,
-      userId,
-      orgName,
-      userName,
-      role,
-      trialEndsAt,
-      subscriptionPlan,
-      subscriptionStatus,
-      lastSeq: 0,
-      deviceId: await AuthService.getDeviceId()
-    });
+    await setSession({ ...res.data, deviceId: await AuthService.getDeviceId() });
 
     // Trigger sync
     SyncService.sync();

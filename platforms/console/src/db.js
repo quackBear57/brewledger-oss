@@ -90,6 +90,9 @@ function createDatabase(name) {
   return database;
 }
 
+/** Whether the open database belongs to this account. False when another tab switched account. */
+export const isDatabaseFor = (orgId, userId) => db.name === databaseName(orgId, userId);
+
 const databaseName = (orgId, userId) => (orgId ? `brewledger-${orgId}-${userId || 'user'}` : 'brewledger-signed-out');
 
 /** Switch to the given account's database. Existing data stays on the device. */
@@ -102,6 +105,21 @@ export function openDatabaseFor(orgId, userId) {
 }
 
 openDatabaseFor(localStorage.getItem('orgId'), localStorage.getItem('userId'));
+
+/** Delete this person's other brewery databases from the device, keeping any with unsent or refused changes. */
+export async function removeSentDatabases(orgIds, userId) {
+  for (const orgId of orgIds) {
+    const name = databaseName(orgId, userId);
+    if (name === db.name || !(await Dexie.exists(name))) continue;
+    const other = createDatabase(name);
+    const counts = await Promise.all([
+      ...SYNC_TABLES.map((table) => other.table(table).where('sync_status').equals('pending').count()),
+      other.sync_issues.count()
+    ]);
+    if (counts.every((n) => n === 0)) await other.delete();
+    else other.close();
+  }
+}
 
 /**
  * Bring this brewery's rows over from the single database used by earlier versions, including

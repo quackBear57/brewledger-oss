@@ -34,14 +34,14 @@ export const UserService = {
   },
 
   /**
-   * Invite a new user to the organization (admin only).
-   * @param {Object} payload - { name, email, password }
-   * @returns {Promise<{ userId, message }>}
+   * Give someone access to this brewery (admin only). Name and password are only for new accounts.
+   * @param {Object} payload - { email, role, name?, password? }
+   * @returns {Promise<{ userId, existing, message }>}
    */
   async inviteUser(payload) {
-    const { name, email, password } = payload || {};
-    if (!name?.trim() || !email?.trim() || !password) {
-      throw new Error('Name, email, and password are required');
+    const { name, email, password, role } = payload || {};
+    if (!email?.trim()) {
+      throw new Error('Email is required');
     }
     const session = await AuthService.getSession();
     if (!session?.token) {
@@ -50,7 +50,7 @@ export const UserService = {
     try {
       const response = await axios.post(
         `${API_BASE_URL}/auth/invite`,
-        { name: name.trim(), email: email.trim(), password },
+        { name: name?.trim(), email: email.trim(), password, role },
         { headers: { Authorization: `Bearer ${session.token}` } }
       );
       return response.data;
@@ -95,6 +95,17 @@ export const UserService = {
         throw new Error('Network error. Please check your connection.');
       }
       throw new Error(error.message || 'An unexpected error occurred');
+    }
+  },
+
+  /** Make a member an admin or a user (admin only). */
+  async setRole(userId, role) {
+    try {
+      await axios.patch(`${API_BASE_URL}/users/${encodeURIComponent(userId)}`, { role }, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+    } catch (error) {
+      throw new Error(error.response?.data?.error || 'Network error. Please check your connection.');
     }
   },
 

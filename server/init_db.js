@@ -1,6 +1,7 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const { ensureSyncSchema } = require('./lib/syncSchema');
+const { ensureMemberships } = require('./lib/memberships');
 
 function connect(dbPath) {
   const finalPath = dbPath || process.env.DB_PATH || path.resolve(__dirname, 'database.sqlite');
@@ -13,6 +14,7 @@ async function initDb(db) {
   try {
     await createTables(localDb);
     await ensureSyncSchema(localDb);
+    await ensureMemberships(localDb);
   } finally {
     if (!db) await new Promise((resolve) => localDb.close(resolve));
   }
