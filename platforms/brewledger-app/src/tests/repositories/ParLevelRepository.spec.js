@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ParLevelRepository } from '../../src/repositories/ParLevelRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { ParLevelRepository } from '../../repositories/ParLevelRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
 // Mock AuthService
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }

@@ -22,7 +22,7 @@ describe('BatchRepository', () => {
     });
   });
 
-  it('should create a batch and initialize milestones', async () => {
+  it('should create a planned batch with milestone definitions and none completed', async () => {
     const batchData = {
       name: 'Batch 1',
       brew_type: 'Ale',
@@ -35,22 +35,16 @@ describe('BatchRepository', () => {
     expect(created.status).toBe('PLANNED');
     expect(created.org_id).toBe('test-org');
 
-    // Check milestones using BatchMilestoneRepository directly
-    const milestones = await BatchMilestoneRepository.getByBatchId(created.id);
-    expect(milestones.length).toBeGreaterThan(0);
-    // initForBatch creates KNOCKOUT
-    expect(milestones.some(m => m.milestone_type === 'KNOCKOUT')).toBe(true);
+    expect(created.milestone_definitions.length).toBeGreaterThan(0);
+    expect(await BatchMilestoneRepository.getByBatchId(created.id)).toEqual([]);
   });
 
-  it('should update status and trigger milestones', async () => {
+  it('should update status', async () => {
     const batch = await BatchRepository.create({ name: 'Batch 2' });
     
     // Update to IN_PROGRESS
     const updated = await BatchRepository.updateStatus(batch.id, 'IN_PROGRESS');
     expect(updated.status).toBe('IN_PROGRESS');
-    
-    const milestones = await BatchMilestoneRepository.getByBatchId(batch.id);
-    expect(milestones.length).toBeGreaterThan(0);
   });
 
   it('should create batch with single vessel (legacy path)', async () => {

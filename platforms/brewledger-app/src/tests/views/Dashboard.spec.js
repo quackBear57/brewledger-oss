@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
-import Dashboard from '../../src/views/Dashboard.vue';
-import { ParLevelRepository } from '../../src/repositories/ParLevelRepository';
-import { LedgerRepository } from '../../src/repositories/LedgerRepository';
-import { ItemRepository } from '../../src/repositories/ItemRepository';
-import { LocationRepository } from '../../src/repositories/LocationRepository';
-import { AuthService } from '../../src/services/AuthService';
+import Dashboard from '../../views/Dashboard.vue';
+import { ParLevelRepository } from '../../repositories/ParLevelRepository';
+import { LedgerRepository } from '../../repositories/LedgerRepository';
+import { ItemRepository } from '../../repositories/ItemRepository';
+import { LocationRepository } from '../../repositories/LocationRepository';
+import { AuthService } from '../../services/AuthService';
 
 // Mock child components/router
 vi.mock('vue-router', () => ({
@@ -14,12 +14,13 @@ vi.mock('vue-router', () => ({
 }));
 
 // Mock repositories
-vi.mock('../../src/repositories/ParLevelRepository');
-vi.mock('../../src/repositories/LedgerRepository');
-vi.mock('../../src/repositories/ItemRepository');
-vi.mock('../../src/repositories/LocationRepository');
-vi.mock('../../src/services/AuthService');
-vi.mock('../../src/services/SyncService');
+vi.mock('../../repositories/ParLevelRepository');
+vi.mock('../../repositories/LedgerRepository');
+vi.mock('../../repositories/ItemRepository');
+vi.mock('../../repositories/LocationRepository');
+vi.mock('../../services/AuthService');
+vi.mock('../../services/SyncService');
+vi.mock('../../config', () => ({ API_BASE_URL: '/api', getRuntimeConfig: vi.fn().mockResolvedValue({ selfHosted: true }) }));
 
 describe('Dashboard.vue', () => {
   beforeEach(() => {

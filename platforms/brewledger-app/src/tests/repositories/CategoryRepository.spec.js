@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { CategoryRepository } from '../../src/repositories/CategoryRepository';
-import { ItemRepository } from '../../src/repositories/ItemRepository'; // Import actual repo or mock db
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { CategoryRepository } from '../../repositories/CategoryRepository';
+import { ItemRepository } from '../../repositories/ItemRepository'; // Import actual repo or mock db
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }

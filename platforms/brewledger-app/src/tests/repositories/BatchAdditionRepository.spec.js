@@ -1,17 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { BatchAdditionRepository } from '../../src/repositories/BatchAdditionRepository';
-import { BatchMilestoneRepository } from '../../src/repositories/BatchMilestoneRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { BatchAdditionRepository } from '../../repositories/BatchAdditionRepository';
+import { BatchMilestoneRepository } from '../../repositories/BatchMilestoneRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }
 }));
 
 // We mock BatchMilestoneRepository because it is called by BatchAdditionRepository
-vi.mock('../../src/repositories/BatchMilestoneRepository', () => ({
+vi.mock('../../repositories/BatchMilestoneRepository', () => ({
   BatchMilestoneRepository: {
     ensure: vi.fn()
   }

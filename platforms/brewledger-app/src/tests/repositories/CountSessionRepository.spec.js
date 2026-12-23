@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { CountSessionRepository } from '../../src/repositories/CountSessionRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { CountSessionRepository } from '../../repositories/CountSessionRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }

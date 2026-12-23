@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { LedgerRepository } from '../../src/repositories/LedgerRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { LedgerRepository } from '../../repositories/LedgerRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
 // Mock AuthService to control orgId and token
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { BatchMilestoneRepository } from '../../src/repositories/BatchMilestoneRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { BatchMilestoneRepository } from '../../repositories/BatchMilestoneRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }
@@ -40,7 +40,7 @@ describe('BatchMilestoneRepository', () => {
     // 1. Ensure new
     const m1 = await BatchMilestoneRepository.ensure('batch-1', 'PITCHED');
     expect(m1.id).toBeDefined();
-    expect(m1.milestone_type).toBe('PITCHED');
+    expect(m1.milestone_definition_id).toBe('PITCHED');
     expect(m1.completed).toBe(true);
     
     // 2. Ensure existing (should return same)
@@ -52,7 +52,7 @@ describe('BatchMilestoneRepository', () => {
     // 1. Create incomplete
     const m1 = await BatchMilestoneRepository.create({
       batch_id: 'batch-1',
-      milestone_type: 'PITCHED',
+      milestone_definition_id: 'PITCHED',
       completed: false
     });
     
@@ -65,10 +65,15 @@ describe('BatchMilestoneRepository', () => {
     expect(m2.occurred_at).toBeDefined();
   });
   
-  it('should initialize milestones for a batch', async () => {
-    await BatchMilestoneRepository.initForBatch('batch-init');
-    const milestones = await BatchMilestoneRepository.getByBatchId('batch-init');
-    
-    expect(milestones.some(m => m.milestone_type === 'KNOCKOUT')).toBe(true);
+  it('should complete the first milestone only for batches that start as brewed', async () => {
+    const definitions = [{ id: 'def-1', label: 'Knocked out' }, { id: 'def-2', label: 'Pitched' }];
+
+    await BatchMilestoneRepository.initForBatch('batch-planned', definitions, 'PLANNED');
+    await BatchMilestoneRepository.initForBatch('batch-brewed', definitions, 'BREWED');
+
+    expect(await BatchMilestoneRepository.getByBatchId('batch-planned')).toEqual([]);
+    const brewed = await BatchMilestoneRepository.getByBatchId('batch-brewed');
+    expect(brewed.map(m => m.milestone_definition_id)).toEqual(['def-1']);
+    expect(brewed[0].completed).toBe(true);
   });
 });

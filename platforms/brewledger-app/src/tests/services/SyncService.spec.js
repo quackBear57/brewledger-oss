@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SyncService } from '../../src/services/SyncService';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { SyncService } from '../../services/SyncService';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 import axios from 'axios';
 
 vi.mock('axios');
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn(),
     updateLastSync: vi.fn()

@@ -1,47 +1,47 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
-import BatchDetail from '../../src/views/BatchDetail.vue';
-import { BatchRepository } from '../../src/repositories/BatchRepository';
-import { BatchMilestoneRepository } from '../../src/repositories/BatchMilestoneRepository';
-import { VesselRepository } from '../../src/repositories/VesselRepository';
+import BatchDetail from '../../views/BatchDetail.vue';
+import { BatchRepository } from '../../repositories/BatchRepository';
+import { BatchMilestoneRepository } from '../../repositories/BatchMilestoneRepository';
+import { VesselRepository } from '../../repositories/VesselRepository';
 import { useRoute } from 'vue-router';
 
 // Mock Repositories
-vi.mock('../../src/repositories/BatchRepository');
-vi.mock('../../src/repositories/BatchMilestoneRepository');
-vi.mock('../../src/repositories/VesselRepository');
-vi.mock('../../src/repositories/BatchAdditionRepository', () => ({ BatchAdditionRepository: { getByBatchId: vi.fn().mockResolvedValue([]) } }));
-vi.mock('../../src/repositories/BatchReadingRepository', () => ({ BatchReadingRepository: { getByBatchId: vi.fn().mockResolvedValue([]) } }));
-vi.mock('../../src/repositories/PackagingRunRepository', () => ({ PackagingRunRepository: { getByBatchId: vi.fn().mockResolvedValue([]) } }));
-vi.mock('../../src/repositories/ItemRepository', () => ({ ItemRepository: { getAll: vi.fn().mockResolvedValue([]) } }));
-vi.mock('../../src/repositories/LocationRepository', () => ({ LocationRepository: { getAll: vi.fn().mockResolvedValue([]) } }));
-vi.mock('../../src/repositories/CategoryRepository', () => ({ CategoryRepository: { getAll: vi.fn().mockResolvedValue([]) } }));
-vi.mock('../../src/services/SyncService', () => ({ SyncService: { sync: vi.fn() } }));
+vi.mock('../../repositories/BatchRepository');
+vi.mock('../../repositories/BatchMilestoneRepository');
+vi.mock('../../repositories/VesselRepository');
+vi.mock('../../repositories/BatchAdditionRepository', () => ({ BatchAdditionRepository: { getByBatchId: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../../repositories/BatchReadingRepository', () => ({ BatchReadingRepository: { getByBatchId: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../../repositories/PackagingRunRepository', () => ({ PackagingRunRepository: { getByBatchId: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../../repositories/ItemRepository', () => ({ ItemRepository: { getAll: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../../repositories/LocationRepository', () => ({ LocationRepository: { getAll: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../../repositories/CategoryRepository', () => ({ CategoryRepository: { getAll: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../../services/SyncService', () => ({ SyncService: { sync: vi.fn() } }));
 
 // Mock Vue Router
 vi.mock('vue-router', () => ({
-  useRoute: vi.fn()
+  useRoute: vi.fn(),
+  useRouter: () => ({ push: vi.fn() })
 }));
 
 describe('BatchDetail', () => {
   it('should render batch details and milestones', async () => {
-    // Setup Mocks
+    const definitions = [
+      { id: 'KNOCKOUT', label: 'Knocked Out', sort_order: 0 },
+      { id: 'PITCHED', label: 'Pitched', sort_order: 1 }
+    ];
     useRoute.mockReturnValue({ params: { id: 'b1' } });
     
     BatchRepository.getById.mockResolvedValue({
-      id: 'b1', name: 'Test Batch', status: 'BREWED', batch_date: '2023-01-01'
+      id: 'b1', name: 'Test Batch', status: 'BREWED', batch_date: '2023-01-01',
+      milestone_definitions: definitions
     });
     
     VesselRepository.getAll.mockResolvedValue([{ id: 'v1', name: 'FV-1' }]);
     
-    // Mock definitions if they are static property
-    BatchMilestoneRepository.DEFINITIONS = [
-        { type: 'KNOCKOUT', label: 'Knocked Out' },
-        { type: 'PITCHED', label: 'Pitched' }
-    ];
-    
+    BatchMilestoneRepository.getDefinitionsForBatch.mockReturnValue(definitions);
     BatchMilestoneRepository.getByBatchId.mockResolvedValue([
-      { id: 'm1', milestone_type: 'KNOCKOUT', completed: true, occurred_at: '2023-01-01T10:00:00Z' }
+      { id: 'm1', milestone_definition_id: 'KNOCKOUT', completed: true, occurred_at: '2023-01-01T10:00:00Z' }
     ]);
 
     const wrapper = mount(BatchDetail, {
@@ -53,9 +53,7 @@ describe('BatchDetail', () => {
     });
 
     // Wait for loadData
-    await new Promise(process.nextTick);
-    await wrapper.vm.$nextTick();
-    await wrapper.vm.$nextTick(); // Extra tick for computed props/watchers
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('Loading...'));
 
     expect(wrapper.text()).toContain('Test Batch');
     expect(wrapper.text()).toContain('Knocked Out');

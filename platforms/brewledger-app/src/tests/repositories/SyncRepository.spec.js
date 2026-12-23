@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SyncRepository } from '../../src/repositories/SyncRepository';
-import { db } from '../../src/db';
+import { SyncRepository } from '../../repositories/SyncRepository';
+import { db } from '../../db';
 
 describe('SyncRepository', () => {
   beforeEach(async () => {

@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ItemRepository } from '../../src/repositories/ItemRepository';
-import { LedgerRepository } from '../../src/repositories/LedgerRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { ItemRepository } from '../../repositories/ItemRepository';
+import { LedgerRepository } from '../../repositories/LedgerRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }
 }));
 
-vi.mock('../../src/repositories/LedgerRepository', () => ({
+vi.mock('../../repositories/LedgerRepository', () => ({
   LedgerRepository: {
     addEntry: vi.fn()
   }

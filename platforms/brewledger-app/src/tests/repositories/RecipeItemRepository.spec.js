@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { RecipeItemRepository } from '../../src/repositories/RecipeItemRepository';
-import { db } from '../../src/db';
+import { RecipeItemRepository } from '../../repositories/RecipeItemRepository';
+import { db } from '../../db';
 
 describe('RecipeItemRepository', () => {
   beforeEach(async () => {

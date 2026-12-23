@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { PackagingRunRepository } from '../../src/repositories/PackagingRunRepository';
-import { BatchMilestoneRepository } from '../../src/repositories/BatchMilestoneRepository';
-import { db } from '../../src/db';
-import { AuthService } from '../../src/services/AuthService';
+import { PackagingRunRepository } from '../../repositories/PackagingRunRepository';
+import { BatchMilestoneRepository } from '../../repositories/BatchMilestoneRepository';
+import { db } from '../../db';
+import { AuthService } from '../../services/AuthService';
 
-vi.mock('../../src/services/AuthService', () => ({
+vi.mock('../../services/AuthService', () => ({
   AuthService: {
     getSession: vi.fn()
   }
 }));
 
-vi.mock('../../src/repositories/BatchMilestoneRepository', () => ({
+vi.mock('../../repositories/BatchMilestoneRepository', () => ({
   BatchMilestoneRepository: {
     ensure: vi.fn()
   }
