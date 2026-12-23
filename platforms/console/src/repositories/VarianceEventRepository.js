@@ -40,14 +40,5 @@ export const VarianceEventRepository = {
 
   async getBySessionId(sessionId) {
     return await db.variance_events.where('count_session_id').equals(sessionId).toArray();
-  },
-
-  async applyRemoteUpsert(event) {
-    const local = await db.variance_events.get(event.id);
-    if (!local) {
-      await db.variance_events.put(event);
-    } else {
-      await db.variance_events.put(event);
-    }
   }
 };

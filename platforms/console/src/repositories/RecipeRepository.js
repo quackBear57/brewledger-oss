@@ -154,14 +154,5 @@ export const RecipeRepository = {
         });
       }
     });
-  },
-
-  async applyRemoteUpsert(recipe) {
-    const local = await db.recipes.get(recipe.id);
-    if (!local) {
-      await db.recipes.put(recipe);
-    } else {
-      await db.recipes.put(recipe);
-    }
   }
 };

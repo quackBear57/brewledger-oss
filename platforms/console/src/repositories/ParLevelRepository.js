@@ -99,9 +99,5 @@ export const ParLevelRepository = {
 
   async getByItem(itemId) {
     return await db.par_levels.where('item_id').equals(itemId).toArray();
-  },
-
-  async applyRemoteUpsert(parLevel) {
-    await db.par_levels.put(parLevel);
   }
 };

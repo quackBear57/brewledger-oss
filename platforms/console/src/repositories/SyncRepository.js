@@ -1,39 +1,45 @@
-import { db } from '../db';
+import { db, SYNC_TABLES } from '../db';
 
 export const SyncRepository = {
-  // Deprecated Outbox pattern - now we count entities with sync_status = 'pending'
-  async getPendingOps() {
-    const tables = [
-      'items', 'locations', 'batches', 'count_sessions', 
-      'ledger_entries', 'vessels', 'batch_additions', 
-      'batch_readings', 'packaging_runs'
-    ];
-    
-    let total = 0;
-    
-    // We iterate sequentially to be safe, though Promise.all is faster.
-    // For small data it's negligible.
-    for (const table of tables) {
-      if (db[table]) {
-        try {
-          const count = await db[table].where('sync_status').equals('pending').count();
-          total += count;
-        } catch (e) {
-          // Ignore tables that might not exist yet or other weird Dexie errors
-          console.warn(`Failed to count pending for ${table}`, e);
-        }
-      }
-    }
-    
-    // Return array of dummy objects just to satisfy length check in SyncStatus.vue
-    return new Array(total).fill({});
+  /** Number of local changes the server has not accepted yet. */
+  async countPending() {
+    const counts = await Promise.all(
+      SYNC_TABLES.map(table => db.table(table).where('sync_status').equals('pending').count())
+    );
+    return counts.reduce((sum, n) => sum + n, 0);
   },
 
-  async enqueueOp() {
-    // No-op: We now write directly to entities with sync_status='pending'
+  async getIssues() {
+    const issues = await db.sync_issues.toArray();
+    return issues.sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
 
-  async markOpsSent() {
-    // No-op
+  /** Send the refused edit again, on top of what the server has now. */
+  async retryIssue(key) {
+    await db.transaction('rw', [...SYNC_TABLES, 'sync_issues'], async () => {
+      const issue = await db.sync_issues.get(key);
+      if (!issue) return;
+      const current = await db.table(issue.table).get(issue.record_id);
+      const base = current?.base_version ?? 0;
+      await db.table(issue.table).put({
+        ...issue.record,
+        sync_status: 'pending',
+        base_version: base,
+        version: Math.max(issue.record.version || 0, base) + 1,
+        updated_at: new Date().toISOString()
+      });
+      await db.sync_issues.delete(key);
+    });
+  },
+
+  /** Drop the refused edit and keep the server's copy, if it has one. */
+  async discardIssue(key) {
+    await db.transaction('rw', [...SYNC_TABLES, 'sync_issues'], async () => {
+      const issue = await db.sync_issues.get(key);
+      if (!issue) return;
+      const current = await db.table(issue.table).get(issue.record_id);
+      if (current?.sync_status === 'rejected') await db.table(issue.table).delete(issue.record_id);
+      await db.sync_issues.delete(key);
+    });
   }
 };

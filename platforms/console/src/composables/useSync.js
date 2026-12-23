@@ -3,11 +3,16 @@ import { ref } from 'vue';
 // Shared state
 const lastSyncTimestamp = ref(null);
 const isSyncing = ref(false);
+const syncError = ref(null);
+/** Local changes not yet accepted by the server, as of the last sync attempt. */
+const pendingCount = ref(0);
+/** Edits the server refused that still need a decision. */
+const issueCount = ref(0);
 // Increments on every successful sync so views can watch and reload (avoids same-timestamp = no watch fire)
 const syncTrigger = ref(0);
 
 // Export refs for direct access (e.g., in services)
-export { lastSyncTimestamp, isSyncing, syncTrigger };
+export { lastSyncTimestamp, isSyncing, syncError, pendingCount, issueCount, syncTrigger };
 
 /**
  * Call after a successful sync so views watching syncTrigger will reload.
@@ -38,6 +43,9 @@ export function useSync() {
   return {
     lastSyncTimestamp,
     isSyncing,
+    syncError,
+    pendingCount,
+    issueCount,
     syncTrigger,
     updateSyncTimestamp,
     setSyncing,

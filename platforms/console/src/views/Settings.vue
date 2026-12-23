@@ -443,7 +443,8 @@ import axios from 'axios'
 import { API_BASE_URL, getRuntimeConfig } from '../config'
 import { useSession } from '../composables/useSession'
 import { SyncService } from '../services/SyncService'
-import { AuthService } from '../services/AuthService'
+import { pendingCount, issueCount } from '../composables/useSync'
+import { db } from '../db'
 import { clearTokenCache } from '../router'
 import { UserService } from '../services/UserService'
 import BreweryInfoForm from '../components/BreweryInfoForm.vue'
@@ -455,11 +456,26 @@ const { session, setSession, refreshSession, clearSession, isAdmin } = useSessio
 const tutorial = inject('tutorial', null)
 
 async function handleLogout() {
+  await SyncService.sync()
+  await SyncService.refreshCounts()
+  const unsent = pendingCount.value + issueCount.value
+  if (unsent === 0) return signOut({ removeData: true })
+  showConfirm(
+    'Unsent changes',
+    `${unsent} change${unsent === 1 ? ' has' : 's have'} not reached the server. They stay on this device and are sent the next time you sign in here. Sign out anyway?`,
+    () => signOut({ removeData: false }),
+    'danger',
+    'Sign out'
+  )
+}
+
+async function signOut({ removeData }) {
   SyncService.stopSyncLoop()
   clearTokenCache()
-  await AuthService.logout()
   await clearSession()
-  router.push('/')
+  // Shared tablets: leave nothing behind once everything is on the server
+  if (removeData) await db.delete()
+  window.location.href = '/login'
 }
 
 function startTour() {
@@ -491,7 +507,10 @@ async function deleteAccount() {
       {},
       { headers: { Authorization: `Bearer ${session.value?.token}` } }
     )
-    try { await clearSession() } catch (_) { /* best effort */ }
+    try {
+      await clearSession()
+      await db.delete()
+    } catch (_) { /* best effort */ }
     window.location.href = '/login'
     return
   } catch (e) {

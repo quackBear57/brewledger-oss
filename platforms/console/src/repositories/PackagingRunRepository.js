@@ -102,14 +102,5 @@ export const PackagingRunRepository = {
     await BatchCostService.computeAndStore(run.batch_id);
 
     return newRun;
-  },
-
-  async applyRemoteUpsert(run) {
-    const local = await db.packaging_runs.get(run.id);
-    if (!local) {
-      await db.packaging_runs.put(run);
-    } else {
-      await db.packaging_runs.put(run);
-    }
   }
 };

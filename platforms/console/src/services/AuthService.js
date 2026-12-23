@@ -1,4 +1,4 @@
-import { db } from '../db';
+import { openDatabaseFor } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
@@ -54,6 +54,7 @@ export const AuthService = {
     localStorage.setItem('orgId', session.orgId);
     localStorage.setItem('userId', session.userId);
     localStorage.setItem('orgName', session.orgName);
+    openDatabaseFor(session.orgId, session.userId);
     if (session.maxLocations) localStorage.setItem('maxLocations', session.maxLocations);
     if (session.userName) localStorage.setItem('userName', session.userName);
     if (session.role) localStorage.setItem('userRole', session.role);

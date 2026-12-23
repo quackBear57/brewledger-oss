@@ -37,14 +37,5 @@ export const AllocationRepository = {
 
   async getByItemId(itemId) {
     return await db.allocations.where('item_id').equals(itemId).toArray();
-  },
-
-  async applyRemoteUpsert(allocation) {
-    const local = await db.allocations.get(allocation.id);
-    if (!local) {
-      await db.allocations.put(allocation);
-    } else {
-      await db.allocations.put(allocation);
-    }
   }
 };

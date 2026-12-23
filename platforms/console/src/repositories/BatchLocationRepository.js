@@ -284,13 +284,5 @@ export const BatchLocationRepository = {
       await this.update(sourceBatchLocationId, { current_volume: newSourceVol });
     }
     return results;
-  },
-
-  async applyRemoteUpsert(split) {
-    if (split.deleted_at) {
-      await db.batch_locations.delete(split.id);
-      return;
-    }
-    await db.batch_locations.put(split);
   }
 };

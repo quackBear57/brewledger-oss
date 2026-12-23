@@ -105,15 +105,6 @@ export const CategoryRepository = {
       
     return count > 0;
   },
-
-  async applyRemoteUpsert(category) {
-    const local = await db.categories.get(category.id);
-    if (!local) {
-      await db.categories.put(category);
-    } else {
-      await db.categories.put(category);
-    }
-  },
   
   // Helper to ensure standard categories exist
   // Now mostly redundant as server seeds them, but kept for offline demo fallback

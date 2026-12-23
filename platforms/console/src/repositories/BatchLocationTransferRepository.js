@@ -97,13 +97,5 @@ export const BatchLocationTransferRepository = {
     });
 
     return await db.batch_location_transfers.get(transferId);
-  },
-
-  async applyRemoteUpsert(transfer) {
-    if (transfer.deleted_at) {
-      await db.batch_location_transfers.delete(transfer.id);
-      return;
-    }
-    await db.batch_location_transfers.put(transfer);
   }
 };

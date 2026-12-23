@@ -115,6 +115,5 @@ export const MilestoneTemplateRepository = {
         });
       }
     }
-  },
-  async applyRemoteUpsert(template) { await db.milestone_templates.put(template); }
+  }
 };

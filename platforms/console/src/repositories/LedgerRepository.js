@@ -334,37 +334,15 @@ export const LedgerRepository = {
     }
   },
 
-  // Set cache directly from server snapshot (for optimization)
+  /** Replace stock totals with the server's, then add movements the server has not counted yet. */
   async setCacheFromSnapshot(snapshot) {
-    // Clear existing cache first? 
-    // If we rely on snapshot, we assume it's the truth + local pending.
-    // However, if we have local pending entries that the server hasn't seen yet, 
-    // the snapshot might be "behind" our local reality if we just queued them.
-    // BUT SyncService pushes local changes BEFORE fetching updates.
-    // So the server snapshot should include our pushed changes if they succeeded.
-    // If they failed/offline, we wouldn't be in the fetch phase (usually).
-    
-    // Safety: Clear cache and populate
     await db.onhand_cache.clear();
-    
-    const entries = snapshot.map(s => ({
+    await db.onhand_cache.bulkPut(snapshot.map(s => ({
       item_id: s.item_id,
       location_id: s.location_id,
       quantity: s.quantity
-    }));
-    
-    await db.onhand_cache.bulkPut(entries);
-  },
-
-  async applyRemoteEntry(entry) {
-    const exists = await db.ledger_entries.get(entry.id);
-    if (!exists) {
-      await db.ledger_entries.add(entry);
-      await this.updateCache(entry);
-      const item = await db.items.get(entry.item_id);
-      if (item && !item.deleted_at && item.category === 'Finished Beer') {
-        await this.cleanupBeerItemsAtZero();
-      }
-    }
+    })));
+    const unsent = await db.ledger_entries.where('sync_status').equals('pending').toArray();
+    for (const entry of unsent) await this.updateCache(entry);
   }
 };

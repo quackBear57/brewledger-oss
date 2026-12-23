@@ -145,6 +145,5 @@ export const BatchRepository = {
         });
       }
     });
-  },
-  async applyRemoteUpsert(batch) { await db.batches.put(batch); }
+  }
 };

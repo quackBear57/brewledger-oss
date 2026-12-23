@@ -122,9 +122,12 @@
                   <span v-else-if="syncError" class="w-2.5 h-2.5 bg-danger-500 rounded-full shadow-sm"></span>
                   <span v-else class="w-2.5 h-2.5 bg-success-500 rounded-full shadow-sm"></span>
                   <span class="text-xs font-medium text-neutral-600 dark:text-stone-400">
-                    {{ isSyncing ? 'Syncing...' : syncError ? 'Sync Error' : 'Synced' }}
+                    {{ syncLabel }}
                   </span>
                 </div>
+                <router-link v-if="issueCount > 0" to="/sync-issues" class="badge bg-danger-100 dark:bg-danger-900/30 text-danger-700 dark:text-danger-300">
+                  Needs attention ({{ issueCount }})
+                </router-link>
               </div>
             </div>
           </div>
@@ -290,8 +293,12 @@ function handleTutorialSkip() {
 import { useSync } from './composables/useSync'
 
 // Sync status
-const { isSyncing } = useSync()
-const syncError = computed(() => SyncService.error)
+const { isSyncing, syncError, pendingCount, issueCount } = useSync()
+const syncLabel = computed(() => {
+  if (isSyncing.value) return 'Syncing...'
+  if (syncError.value) return pendingCount.value ? `Sync error · ${pendingCount.value} unsent` : 'Sync error'
+  return pendingCount.value ? `${pendingCount.value} unsent` : 'Synced'
+})
 
 // Initialize theme synchronously to prevent flash
 if (typeof window !== 'undefined') {
@@ -360,6 +367,7 @@ const currentPageDescription = computed(() => {
     '/reports/ttb-form': 'Generate TTB Form 5130.9 from tracked operations',
     '/ai-assistant': 'Get help with brewery management',
     '/settings': 'System configuration',
+    '/sync-issues': 'Changes the server did not accept',
     '/batches/add': 'Create a new batch',
     '/milestone-templates': 'Manage milestone checklists for batches'
   }

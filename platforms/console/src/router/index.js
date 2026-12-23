@@ -42,6 +42,7 @@ import Vessels from '../views/Vessels.vue'
 import Serving from '../views/Serving.vue'
 import BillingRedirect from '../views/BillingRedirect.vue'
 import Integrations from '../views/Integrations.vue'
+import SyncIssues from '../views/SyncIssues.vue'
 import SalesOrder from '../views/SalesOrder.vue'
 
 const router = createRouter({
@@ -86,6 +87,7 @@ const router = createRouter({
     { path: '/tools/bbl-to-case', component: BblToCase, meta: { requiresAuth: false, isTools: true, title: 'BBL to Case Converter | BrewLedger' } },
     { path: '/tools/csv-search', component: CsvSearch, meta: { requiresAuth: false, isTools: true, title: 'CSV Search | BrewLedger' } },
     { path: '/settings', component: Settings, meta: { requiresAuth: true, title: 'Settings - BrewLedger' } },
+    { path: '/sync-issues', component: SyncIssues, meta: { requiresAuth: true, title: 'Needs attention - BrewLedger' } },
     { path: '/billing/success', component: BillingRedirect, meta: { requiresAuth: true, title: 'Billing - BrewLedger' } },
     { path: '/billing/cancel', component: BillingRedirect, meta: { requiresAuth: true, title: 'Billing - BrewLedger' } },
     { path: '/milestone-templates', component: MilestoneTemplates, meta: { requiresAuth: true, title: 'Milestone Templates - BrewLedger' } },

@@ -63,14 +63,5 @@ export const VesselRepository = {
       sync_status: 'pending',
       version: (current && current.version ? current.version : 0) + 1
     });
-  },
-
-  async applyRemoteUpsert(vessel) {
-    const local = await db.vessels.get(vessel.id);
-    if (!local) {
-      await db.vessels.put(vessel);
-    } else {
-      await db.vessels.put(vessel);
-    }
   }
 };

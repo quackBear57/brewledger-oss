@@ -91,13 +91,5 @@ export const BatchVolumeSnapshotRepository = {
     await db.batch_volume_snapshots.add(snapshot);
     await rebuildDerivedAdjustments(batch_location_id, orgId, userName);
     return snapshot;
-  },
-
-  async applyRemoteUpsert(snapshot) {
-    if (snapshot.deleted_at) {
-      await db.batch_volume_snapshots.delete(snapshot.id);
-      return;
-    }
-    await db.batch_volume_snapshots.put(snapshot);
   }
 };
