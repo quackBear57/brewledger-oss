@@ -6,7 +6,7 @@
         <p>See what’s in each tank and the current volume.</p>
       </div>
       <div class="console-toolbar-actions">
-        <button class="btn btn-primary" @click="openModal">
+        <button class="btn btn-primary" @click="openModal()">
           <i class="ri-add-line" aria-hidden="true"></i>
           New vessel
         </button>
