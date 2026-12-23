@@ -42,15 +42,19 @@
           </div>
           <div>
             <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Target OG</label>
-            <input v-model.number="form.target_og" type="number" min="0" step="0.001" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 1.050" />
+            <input v-model.number="form.target_og" type="number" min="0" step="0.001" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 1.050" aria-label="Target OG" />
           </div>
           <div>
             <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Target FG</label>
-            <input v-model.number="form.target_fg" type="number" min="0" step="0.001" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 1.010" />
+            <input v-model.number="form.target_fg" type="number" min="0" step="0.001" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 1.010" aria-label="Target FG" />
           </div>
           <div>
             <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Target ABV (%)</label>
-            <input v-model.number="form.target_abv" type="number" min="0" step="0.1" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 5.2" />
+            <div class="flex gap-2">
+              <input v-model.number="form.target_abv" type="number" min="0" step="0.1" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. 5.2" aria-label="Target ABV" />
+              <button type="button" @click="calculateTargetAbv" :disabled="!canCalculateTargetAbv" class="btn btn-secondary text-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">Calculate ABV</button>
+            </div>
+            <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Uses (OG − FG) × 131.25.</p>
           </div>
         </div>
 
@@ -60,7 +64,19 @@
         </div>
         <div>
           <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Brewing steps</label>
-          <textarea v-model="form.steps" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none text-sm" rows="6" placeholder="Add one step per line..."></textarea>
+          <div class="space-y-3">
+            <div v-for="(step, index) in form.steps" :key="index" class="flex items-start gap-2">
+              <span class="pt-3 text-sm font-semibold text-neutral-500 dark:text-neutral-400">{{ index + 1 }}.</span>
+              <textarea v-model="form.steps[index]" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none text-sm" rows="2" :aria-label="`Brewing step ${index + 1}`" :placeholder="`Describe step ${index + 1}...`"></textarea>
+              <div class="flex shrink-0 flex-col gap-1">
+                <button type="button" @click="moveStep(index, -1)" :disabled="index === 0" class="btn btn-secondary px-2 py-1 disabled:opacity-40" :aria-label="`Move step ${index + 1} up`">↑</button>
+                <button type="button" @click="moveStep(index, 1)" :disabled="index === form.steps.length - 1" class="btn btn-secondary px-2 py-1 disabled:opacity-40" :aria-label="`Move step ${index + 1} down`">↓</button>
+                <button type="button" @click="removeStep(index)" class="btn btn-secondary px-2 py-1 text-danger-600 dark:text-danger-400" :aria-label="`Remove step ${index + 1}`">×</button>
+              </div>
+            </div>
+            <p v-if="form.steps.length === 0" class="text-sm text-neutral-500 dark:text-neutral-400">No steps added.</p>
+            <button type="button" @click="addStep" class="btn btn-secondary text-sm">+ Add step</button>
+          </div>
         </div>
       </div>
 
@@ -88,13 +104,18 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item, index) in form.items" :key="index" class="border-b border-neutral-200 dark:border-neutral-700">
-                <td class="font-medium text-neutral-900 dark:text-neutral-100">{{ getItemName(item.item_id) }}</td>
-                <td class="text-neutral-600 dark:text-neutral-400 font-mono">{{ item.quantity }}</td>
-                <td class="text-neutral-600 dark:text-neutral-400">{{ item.unit || '—' }}</td>
-                <td class="text-neutral-600 dark:text-neutral-400">{{ item.addition_time || '—' }}</td>
+              <tr v-for="entry in sortedItems" :key="entry.index" class="border-b border-neutral-200 dark:border-neutral-700">
                 <td>
-                  <button type="button" @click="removeItem(index)" class="p-1 text-danger-600 dark:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded" aria-label="Remove ingredient">×</button>
+                  <select v-model="form.items[entry.index].item_id" class="w-full min-w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100">
+                    <option v-if="!allItems.some(available => available.id === form.items[entry.index].item_id)" :value="form.items[entry.index].item_id">{{ getItemName(form.items[entry.index].item_id) }}</option>
+                    <option v-for="available in availableItems" :key="available.id" :value="available.id">{{ available.name }}</option>
+                  </select>
+                </td>
+                <td><input v-model.number="form.items[entry.index].quantity" type="number" min="0" step="any" class="w-24 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" :aria-label="`Quantity for ${getItemName(form.items[entry.index].item_id)}`" /></td>
+                <td><input v-model="form.items[entry.index].unit" type="text" class="w-20 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient unit" /></td>
+                <td><input v-model="form.items[entry.index].addition_time" type="text" class="w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient addition timing" /></td>
+                <td>
+                  <button type="button" @click="removeItem(entry.index)" class="p-1 text-danger-600 dark:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded" :aria-label="`Remove ${getItemName(form.items[entry.index].item_id)}`">×</button>
                 </td>
               </tr>
             </tbody>
@@ -177,7 +198,7 @@ const form = reactive({
   target_fg: null,
   target_abv: null,
   description: '',
-  steps: '',
+  steps: [],
   items: []
 })
 
@@ -198,6 +219,44 @@ const ingredientTotals = computed(() => {
   }
   return [...totals.values()]
 })
+
+const sortedItems = computed(() => form.items
+  .map((item, index) => ({ item, index }))
+  .sort((a, b) => {
+    const timeA = (a.item.addition_time || '').trim()
+    const timeB = (b.item.addition_time || '').trim()
+    if (!timeA) return timeB ? 1 : a.index - b.index
+    if (!timeB) return -1
+    return timeA.localeCompare(timeB, undefined, { numeric: true, sensitivity: 'base' }) || a.index - b.index
+  }))
+
+const canCalculateTargetAbv = computed(() => {
+  const og = Number(form.target_og)
+  const fg = Number(form.target_fg)
+  return form.target_og !== null && form.target_og !== '' && form.target_fg !== null && form.target_fg !== '' &&
+    Number.isFinite(og) && Number.isFinite(fg) && og >= fg && fg >= 0
+})
+
+function calculateTargetAbv() {
+  if (canCalculateTargetAbv.value) {
+    form.target_abv = Number(((Number(form.target_og) - Number(form.target_fg)) * 131.25).toFixed(1))
+  }
+}
+
+function addStep() {
+  form.steps.push('')
+}
+
+function removeStep(index) {
+  form.steps.splice(index, 1)
+}
+
+function moveStep(index, direction) {
+  const target = index + direction
+  if (target < 0 || target >= form.steps.length) return
+  const [step] = form.steps.splice(index, 1)
+  form.steps.splice(target, 0, step)
+}
 
 const availableItems = computed(() => {
   return [...(allItems.value || [])].filter(i => !i.deleted_at).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
@@ -249,7 +308,9 @@ onMounted(async () => {
       form.target_fg = recipe.target_fg ?? null
       form.target_abv = recipe.target_abv ?? null
       form.description = recipe.description ?? ''
-      form.steps = recipe.steps ?? ''
+      form.steps = Array.isArray(recipe.steps)
+        ? [...recipe.steps]
+        : (recipe.steps || '').split(/\r?\n/).filter(step => step.length > 0)
       const items = await RecipeRepository.getItems(recipe.id)
       form.items = items.map(i => ({
         item_id: i.item_id,
