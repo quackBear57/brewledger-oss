@@ -46,7 +46,7 @@ export const PackagingRunRepository = {
     // Fix DataCloneError by ensuring plain objects (no Proxies)
     const runPlain = JSON.parse(JSON.stringify(newRun));
     
-    await db.transaction('rw', [db.packaging_runs, db.ledger_entries, db.onhand_cache], async () => {
+    await db.transaction('rw', [db.packaging_runs, db.ledger_entries, db.onhand_cache, db.items], async () => {
       // 1. Create Packaging Run
       await db.packaging_runs.add(runPlain);
 
