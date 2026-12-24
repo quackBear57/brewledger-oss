@@ -11,15 +11,6 @@
   <a href="https://github.com/jackjusko/brewledger-oss/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg" alt="Node.js >= 18" /></a>
   <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/vue-3-42b883.svg" alt="Vue 3" /></a>
-  <a href="https://github.com/jackjusko/brewledger-oss/actions/workflows/ci.yml"><img src="https://github.com/jackjusko/brewledger-oss/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-</p>
-
-<p align="center">
-  <a href="docs/getting-started.md">Quick start</a> ·
-  <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="docs/contributing.md">Contributing</a> ·
-  <a href="GOVERNANCE.md">Governance</a> ·
-  <a href="FAQ.md">FAQ</a>
 </p>
 
 # BrewLedger
@@ -42,7 +33,6 @@ Brewery operators use BrewLedger to track what they have, what they brewed, and 
 |-----------|------|-------------|
 | API server | `server/` | Express + SQLite backend (auth, sync, ledger, batches, TTB helpers) |
 | Web console | `platforms/console/` | Vue 3 desktop web app for day-to-day brewery management |
-| Mobile app | `platforms/brewledger-app/` | Capacitor 6 source for iOS and Android (you build and sign binaries) |
 
 ## Features
 
@@ -51,7 +41,6 @@ Brewery operators use BrewLedger to track what they have, what they brewed, and 
 - **TTB Form 5130.9** — Tools to aggregate operational data into form field mappings (not legal advice—see [FAQ](FAQ.md))
 - **Serving & taproom** — Tank occupancy, volume tracking, and removal workflows
 - **Multi-device sync** — Offline-first clients (IndexedDB) sync with the server when online
-- **Optional integrations** — Stripe billing, QuickBooks Online, AWS SES email, OpenRouter AI assistant (all degrade gracefully when unset)
 
 ## Stack at a glance
 
@@ -64,72 +53,13 @@ Brewery operators use BrewLedger to track what they have, what they brewed, and 
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for a system overview.
 
-## Quick start
-
-**Prerequisites:** Node.js 18+ and npm.
-
-1. **Clone and configure**
-
-   ```bash
-   git clone https://github.com/jackjusko/brewledger-oss.git
-   cd brewledger-oss
-   cp .env.example .env
-   ```
-
-   Defaults work for local HTTP on port 3000. See [docs/getting-started.md](docs/getting-started.md) for details.
-
-2. **Install dependencies**
-
-   ```bash
-   cd server && npm install && cd ..
-   cd platforms/console && npm install && cd ../..
-   ```
-
-3. **Initialize the database**
-
-   ```bash
-   cd server
-   node init_db.js
-   ```
-
-4. **Start the API server**
-
-   ```bash
-   cd server
-   npm start
-   ```
-
-   Server runs at `http://localhost:3000`.
-
-5. **Start the web console** (second terminal)
-
-   ```bash
-   cd platforms/console
-   npm run dev
-   ```
-
-   Console runs at `http://localhost:5174`. Register an organization, then log in.
-
-For first-login navigation, troubleshooting, and optional mobile setup, see [docs/getting-started.md](docs/getting-started.md).
-
 ## Documentation
 
 | Document | Description |
 |----------|-------------|
 | [docs/getting-started.md](docs/getting-started.md) | Full local setup and first-login tour |
-| [docs/deployment.md](docs/deployment.md) | Production checklist (TLS, static build, env vars) |
-| [docs/contributing.md](docs/contributing.md) | How to contribute, run tests, submit PRs |
-| [GOVERNANCE.md](GOVERNANCE.md) | Roles, decision making, path to maintainer |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards |
-| [MAINTAINERS.md](MAINTAINERS.md) | Current maintainers |
 | [docs/README.md](docs/README.md) | Documentation index |
-| [FAQ.md](FAQ.md) | Common questions about scope, integrations, and licensing |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | High-level system design |
-| [SECURITY.md](SECURITY.md) | How to report security issues |
-
-## Optional integrations
-
-Stripe billing, QuickBooks Online, AWS SES email, and the OpenRouter AI assistant are optional. When environment variables are missing, those features return "not configured"—core brewery operations still work.
 
 See [.env.example](.env.example) for all variables.
 
@@ -140,7 +70,3 @@ Pull requests are welcome—especially bug fixes, documentation improvements, an
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
----
-
-*Hosted BrewLedger is also available at [getbrewledger.com](https://getbrewledger.com). This repository is the self-hosted open-source edition.*
