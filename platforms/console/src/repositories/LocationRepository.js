@@ -1,8 +1,6 @@
 import { db } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthService } from '../services/AuthService';
-import axios from 'axios';
-import { API_BASE_URL } from '../config';
 
 import { LedgerRepository } from './LedgerRepository';
 
@@ -10,8 +8,7 @@ const getContext = async () => {
   const session = await AuthService.getSession();
   return {
     orgId: session ? session.orgId : null,
-    now: new Date().toISOString(),
-    token: session ? session.token : null
+    now: new Date().toISOString()
   };
 };
 
@@ -43,42 +40,10 @@ export const LocationRepository = {
   },
 
   async create(location) {
-    const { orgId, now, token } = await getContext();
-    const tempId = uuidv4();
-    
-    // Attempt online creation first
-    if (token) {
-      try {
-        const response = await axios.post(`${API_BASE_URL}/locations`, {
-          name: location.name,
-          stage: location.stage || DEFAULT_STAGE
-        }, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        
-        // Server creation successful
-        const serverLocation = response.data;
-        serverLocation.sync_status = 'synced';
-        if (serverLocation.stage === undefined) serverLocation.stage = location.stage || DEFAULT_STAGE;
-        
-        // Save to local DB
-        await db.locations.add(serverLocation);
-        return serverLocation;
-        
-      } catch (e) {
-        // If limit reached, rethrow error to stop UI
-        if (e.response && (e.response.status === 400 || e.response.status === 403)) {
-          throw new Error(e.response.data.error || 'Failed to create location');
-        }
-        // For other errors (network), fall through to offline creation
-        console.warn('Online creation failed, falling back to offline mode', e);
-      }
-    }
-
-    // Offline Fallback
+    const { orgId, now } = await getContext();
     const newLocation = {
       ...location,
-      id: tempId,
+      id: uuidv4(),
       org_id: orgId,
       created_at: now,
       updated_at: now,
@@ -132,14 +97,5 @@ export const LocationRepository = {
       sync_status: 'pending',
       version: (doc.version || 0) + 1
     });
-  },
-  
-  async applyRemoteUpsert(location) {
-    const local = await db.locations.get(location.id);
-    if (!local) {
-      await db.locations.put(location);
-    } else {
-      await db.locations.put(location);
-    }
   }
 };

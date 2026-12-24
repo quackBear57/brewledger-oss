@@ -57,12 +57,6 @@ cd server && npm install && cd ..
 cd platforms/console && npm install && cd ../..
 ```
 
-**Mobile app (optional):**
-
-```bash
-cd platforms/brewledger-app && npm install && cd ../..
-```
-
 ## 4. Initialize the database
 
 From the `server/` directory, create the SQLite schema:
@@ -132,4 +126,4 @@ Run `node init_db.js` from `server/` before starting the server. Check that `DB_
 
 - [deployment.md](deployment.md) — Run BrewLedger in production
 - [contributing.md](contributing.md) — Run tests and submit changes
-- [../FAQ.md](../FAQ.md) — Optional integrations and mobile builds
+- [../FAQ.md](../FAQ.md) — Optional integrations and phone use

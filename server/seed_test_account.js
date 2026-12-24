@@ -77,6 +77,10 @@ async function ensureTestAccount(db, now) {
       `INSERT INTO users (id, org_id, email, password_hash, created_at, name, role) VALUES (?, ?, ?, ?, ?, ?, 'admin')`,
       [userId, orgId, TEST_EMAIL, passwordHash, now, TEST_ADMIN_NAME]
     );
+    await run(db,
+      `INSERT INTO memberships (org_id, user_id, source, role, created_at) VALUES (?, ?, 'manual', 'admin', ?)`,
+      [orgId, userId, now]
+    );
 
     const standards = ['Malt / Grain', 'Hops', 'Yeast', 'Adjuncts', 'Chemicals', 'Packaging', 'Merch', 'Other'];
     const BEER_CATEGORY_NAME = 'Finished Beer';

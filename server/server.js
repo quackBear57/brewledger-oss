@@ -18,6 +18,10 @@ const stripeClient = stripeSecretKey ? require('stripe')(stripeSecretKey) : null
 const OpenAI = require('openai');
 const { sendEmail } = require('./email/mailer');
 const { welcomeEmail, inviteEmail, resetPasswordEmail } = require('./email/templates');
+const { createValidateEntity } = require('./middleware/validation');
+const { createSync } = require('./lib/sync');
+const { initDb } = require('./init_db');
+const { ROLES, createMemberships } = require('./lib/memberships');
 const { createResetTokenForUser, validateResetToken, markTokenUsed } = require('./auth/resetService');
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -423,6 +427,8 @@ function createApp(config = {}) {
     return crypto.randomBytes(32).toString('hex');
   };
 
+  const memberships = createMemberships({ run, get, all });
+
   const authMiddleware = async (req, res, next) => {
     const authHeader = req.headers['authorization'];
     if (!authHeader) return res.status(401).json({ error: 'Missing authorization header' });
@@ -446,9 +452,11 @@ function createApp(config = {}) {
       }
 
       const user = await get('SELECT deleted FROM users WHERE id = ?', [session.user_id]);
-      if (user?.deleted) return res.status(401).json({ error: 'Invalid or expired token' });
+      const role = await memberships.roleIn(session.org_id, session.user_id);
+      if (user?.deleted || !role) return res.status(401).json({ error: 'Invalid or expired token' });
 
       req.user = session;
+      req.user.role = role;
       req.user.userId = session.user_id; // map snake_case to camelCase if needed
       req.user.orgId = session.org_id;
       next();
@@ -457,171 +465,26 @@ function createApp(config = {}) {
     }
   };
 
+  /** For routes only a brewery's admins may use. Goes after authMiddleware. */
+  const requireAdmin = (req, res, next) => (
+    req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Only a brewery admin can do this' })
+  );
+
+  /** Start a session for one brewery and return what the client needs. */
+  const startSession = async (user, orgId) => {
+    const token = generateToken();
+    await run('INSERT INTO sessions (token, user_id, org_id, created_at) VALUES (?, ?, ?, ?)',
+      [token, user.id, orgId, new Date().toISOString()]);
+    // Next sign-in opens the same brewery
+    await run('UPDATE users SET org_id = ? WHERE id = ?', [orgId, user.id]);
+    return { token, ...(await describeSession(user, orgId)) };
+  };
+
   // ========================================================
   // Validation Helpers
   // ========================================================
 
-  const validateEntity = async (type, entity, orgId) => {
-    if (!entity || !entity.id) return false;
-    
-    // Force Org ID
-    entity.org_id = orgId;
-    
-    // Basic Schema Validation
-    switch (type) {
-      case 'item':
-        if (!entity.name || typeof entity.name !== 'string') return false;
-        // category and unit are now optional (for backward compatibility and custom items)
-        // Validate optional fields if present
-        if (entity.type_class !== undefined && typeof entity.type_class !== 'string') return false;
-        if (entity.category !== undefined && typeof entity.category !== 'string') return false;
-        if (entity.unit !== undefined && typeof entity.unit !== 'string') return false;
-        if (entity.price !== undefined && typeof entity.price !== 'number') return false;
-        if (entity.vendor !== undefined && typeof entity.vendor !== 'string') return false;
-        if (entity.interval !== undefined && (typeof entity.interval !== 'number' || entity.interval <= 0)) return false;
-        if (entity.template_id !== undefined && typeof entity.template_id !== 'string') return false;
-        if (entity.default_unit_cost !== undefined && typeof entity.default_unit_cost !== 'number') return false;
-        if (entity.default_unit_cost !== undefined && entity.default_unit_cost < 0) return false;
-        if (entity.currency !== undefined && typeof entity.currency !== 'string') return false;
-        break;
-      case 'location':
-        if (!entity.name || typeof entity.name !== 'string') return false;
-        break;
-      case 'batch':
-        if (!entity.name) return false;
-        // milestone_definitions: optional array snapshot
-        if (entity.milestone_definitions !== undefined) {
-          if (!Array.isArray(entity.milestone_definitions)) return false;
-        }
-        break;
-      case 'vessel':
-        if (!entity.name || !entity.type) return false;
-        if (entity.location_id != null && entity.location_id !== '') {
-          const loc = await get('SELECT id, data FROM locations WHERE id = ? AND org_id = ?', [entity.location_id, orgId]);
-          if (!loc) return false;
-          try {
-            const locData = loc.data ? JSON.parse(loc.data) : {};
-            const stage = locData.stage || 'cellar';
-            if (!['cellar', 'serving', 'racking_keg', 'bottling_bulk', 'case'].includes(stage)) return false;
-          } catch (e) { return false; }
-        }
-        break;
-      case 'category':
-        if (!entity.name) return false;
-        break;
-      case 'batch_addition':
-        if (!entity.batch_id || !entity.event_type) return false;
-        // Water/liquid additions do not consume inventory; item_id and location_id may be null
-        const isWaterOrLiquid = entity.event_type === 'WATER_ADDITION' || entity.event_type === 'LIQUID_ADDITION';
-        if (!isWaterOrLiquid && !entity.item_id) return false;
-        if (isWaterOrLiquid && (typeof entity.quantity !== 'number' || entity.quantity <= 0)) return false;
-        break;
-      case 'batch_reading':
-        if (!entity.batch_id || !entity.reading_type || !entity.value) return false;
-        break;
-      case 'packaging_run':
-        if (!entity.batch_id || !entity.format || !entity.units_count) return false;
-        break;
-      case 'variance_event':
-        if (!entity.item_id || !entity.location_id || !entity.reason) return false;
-        break;
-      case 'par_level':
-        if (!entity.item_id || typeof entity.min_qty !== 'number') return false;
-        // location_id required for individual par; null/undefined for global par
-        break;
-      case 'allocation':
-        if (!entity.batch_id || !entity.item_id || typeof entity.quantity !== 'number') return false;
-        break;
-      case 'recipe':
-        if (!entity.name) return false;
-        break;
-      case 'recipe_item':
-        if (!entity.recipe_id || !entity.item_id) return false;
-        break;
-      case 'batch_milestone':
-        if (!entity.batch_id) return false;
-        if (!entity.milestone_definition_id && !entity.milestone_type) return false;
-        break;
-      case 'milestone_template':
-        if (!entity.name || typeof entity.name !== 'string') return false;
-        if (!entity.milestones || !Array.isArray(entity.milestones)) return false;
-        break;
-      case 'batch_location':
-        if (entity.deleted_at) return !!entity.id;
-        if (!entity.parent_batch_id || !entity.vessel_id) return false;
-        if (typeof entity.current_volume !== 'number' && entity.current_volume != null) return false;
-        if (entity.status !== undefined && !['Fermenting', 'Crash', 'Conditioning', 'Carbonating'].includes(entity.status)) return false;
-        // Batches cannot be assigned to serving tanks (only Production Complete sends beer to serving)
-        // Fermenters and brites with location_id are allowed (needed for packaging flow)
-        const vesselRow = await get('SELECT id, data FROM vessels WHERE id = ? AND org_id = ?', [entity.vessel_id, orgId]);
-        if (vesselRow && vesselRow.data) {
-          try {
-            const vesselData = JSON.parse(vesselRow.data);
-            const vesselType = (vesselData.type || '').toUpperCase();
-            if (vesselData.location_id && vesselType === 'SERVING') return false;
-          } catch (e) { /* ignore */ }
-        }
-        // Enforce vessel exclusivity across batches
-        const conflictRow = await get(
-          'SELECT id, data FROM batch_locations WHERE org_id = ? AND json_extract(data, "$.vessel_id") = ? AND json_extract(data, "$.deleted_at") IS NULL AND id != ?',
-          [orgId, entity.vessel_id, entity.id || '']
-        );
-        if (conflictRow) {
-          let conflict;
-          try { conflict = JSON.parse(conflictRow.data); } catch (e) { conflict = null; }
-          if (conflict && conflict.parent_batch_id && conflict.parent_batch_id !== entity.parent_batch_id) return false;
-          if (!conflict || !conflict.parent_batch_id) return false;
-        }
-        break;
-      case 'batch_volume_adjustment':
-        if (!entity.batch_location_id) return false;
-        if (typeof entity.volume_change !== 'number') return false;
-        if (entity.deleted_at !== undefined && typeof entity.deleted_at !== 'string') return false;
-        if (entity.derived_from_snapshot_id !== undefined && typeof entity.derived_from_snapshot_id !== 'string') return false;
-        if (entity.snapshot_measured_at !== undefined && typeof entity.snapshot_measured_at !== 'string') return false;
-        break;
-      case 'batch_volume_snapshot':
-        if (!entity.batch_location_id) return false;
-        if (typeof entity.measured_volume !== 'number') return false;
-        if (entity.measured_volume < 0) return false;
-        if (!entity.measured_at || typeof entity.measured_at !== 'string') return false;
-        if (entity.method !== undefined && typeof entity.method !== 'string') return false;
-        if (entity.recorded_by !== undefined && typeof entity.recorded_by !== 'string') return false;
-        break;
-      case 'batch_location_transfer':
-        if (!entity.source_batch_location_id) return false;
-        if (typeof entity.volume !== 'number' || entity.volume <= 0) return false;
-        if (!entity.destination_location_id && !entity.destination_vessel_id && !entity.destination_batch_location_id) return false;
-        if (entity.transfer_type !== undefined && typeof entity.transfer_type !== 'string') return false;
-        if (entity.note !== undefined && typeof entity.note !== 'string') return false;
-        break;
-      case 'ledger':
-        if (!entity.item_id || !entity.location_id) return false;
-        if (typeof entity.quantity !== 'number') return false;
-        if (!['RECEIVE', 'CONSUME', 'COUNT_ADJUST', 'MOVE', 'TRANSFER_IN', 'TRANSFER_OUT', 'REVERSAL', 'CORRECTION'].includes(entity.type)) return false;
-        if (entity.unit_cost !== undefined && entity.unit_cost !== null && typeof entity.unit_cost !== 'number') return false;
-        if (entity.total_cost !== undefined && entity.total_cost !== null && typeof entity.total_cost !== 'number') return false;
-        if (entity.vendor !== undefined && entity.vendor !== null && typeof entity.vendor !== 'string') return false;
-        if (entity.invoice_number !== undefined && entity.invoice_number !== null && typeof entity.invoice_number !== 'string') return false;
-        if (entity.qbo_bill_id !== undefined && entity.qbo_bill_id !== null && typeof entity.qbo_bill_id !== 'string') return false;
-        if (entity.qbo_customer_id !== undefined && entity.qbo_customer_id !== null && typeof entity.qbo_customer_id !== 'string') return false;
-        if (entity.qbo_invoice_id !== undefined && entity.qbo_invoice_id !== null && typeof entity.qbo_invoice_id !== 'string') return false;
-
-        // Referential Integrity Check (Async DB calls)
-        const item = await get('SELECT id FROM items WHERE id = ? AND org_id = ?', [entity.item_id, orgId]);
-        if (!item) return false;
-
-        const location = await get('SELECT id FROM locations WHERE id = ? AND org_id = ?', [entity.location_id, orgId]);
-        if (!location) return false;
-        
-        if (entity.batch_id) {
-          const batch = await get('SELECT id FROM batches WHERE id = ? AND org_id = ?', [entity.batch_id, orgId]);
-          if (!batch) return false;
-        }
-        break;
-    }
-    return true;
-  };
+  const validateEntity = createValidateEntity(get);
 
   // ========================================================
   // Auth Routes
@@ -716,6 +579,103 @@ function createApp(config = {}) {
     return [...userMilestones, forcedLast];
   }
 
+  /** Create a brewery with its default categories, milestones and items, and make `user` its admin. */
+  const createBrewery = async (name, user) => {
+    const orgId = uuidv4();
+    const now = new Date().toISOString();
+    const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    await run('INSERT INTO orgs (id, name, created_at, created_by_user_id, created_by_user_name, trial_ends_at, subscription_plan, subscription_status, max_locations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', 
+      [orgId, name, now, user.id, user.name, trialEndsAt, 'subscription', 'trialing', 100]);
+    await memberships.set(orgId, user.id, 'admin');
+
+    // Seed Default Categories (including TTB beer category - system, undeletable)
+    const standards = ['Malt / Grain', 'Hops', 'Yeast', 'Adjuncts', 'Chemicals', 'Packaging', 'Merch', 'Other'];
+    const BEER_CATEGORY_NAME = 'Finished Beer';
+    for (const catName of standards) {
+      const catId = uuidv4();
+      const catEntity = {
+        id: catId,
+        name: catName,
+        org_id: orgId,
+        created_at: now,
+        updated_at: now,
+        server_updated_at: now,
+        sync_status: 'synced',
+        version: 1
+      };
+      const catData = JSON.stringify(catEntity);
+      await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+        [catId, orgId, now, now, 1, catData]);
+    }
+    // TTB beer category (system, cannot be deleted); used for beer-item filtering and Finished Beer item
+    const beerCatId = uuidv4();
+    const beerCatEntity = {
+      id: beerCatId,
+      name: BEER_CATEGORY_NAME,
+      org_id: orgId,
+      created_at: now,
+      updated_at: now,
+      server_updated_at: now,
+      sync_status: 'synced',
+      version: 1,
+      is_system: true
+    };
+    await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+      [beerCatId, orgId, now, now, 1, JSON.stringify(beerCatEntity)]);
+
+    // Default milestone template for new orgs (clients sync this; they no longer create it)
+    const defaultTemplateId = uuidv4();
+    const defaultTemplateEntity = {
+      id: defaultTemplateId,
+      org_id: orgId,
+      name: 'Default',
+      milestones: buildDefaultMilestoneTemplateMilestones(),
+      is_default: true,
+      updated_at: now,
+      version: 1
+    };
+    await run('INSERT INTO milestone_templates (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+      [defaultTemplateId, orgId, now, now, 1, JSON.stringify(defaultTemplateEntity)]);
+
+    // No default Finished Beer item is created for new orgs. Beer items are created per-recipe/per-batch
+    // when needed (e.g. Mark Production Complete). Existing orgs may have been given one by migration.
+
+    // Default packaging items for keg packaging flow (Mark Production Complete)
+    const DEFAULT_PACKAGING_ITEMS = [
+      { name: 'Empty 1/6th bbl keg', category: 'Packaging', unit: 'ea' },
+      { name: 'Empty 1/2 bbl keg', category: 'Packaging', unit: 'ea' }
+    ];
+    const catRows = await all('SELECT id, data FROM categories WHERE org_id = ?', [orgId]);
+    const packagingCatId = catRows.find(r => {
+      try {
+        const d = JSON.parse(r.data || '{}');
+        return d.name === 'Packaging';
+      } catch (_) { return false; }
+    })?.id;
+    if (packagingCatId) {
+      for (const it of DEFAULT_PACKAGING_ITEMS) {
+        const itemId = uuidv4();
+        const itemEntity = {
+          id: itemId,
+          name: it.name,
+          category: it.category,
+          unit: it.unit,
+          org_id: orgId,
+          created_at: now,
+          updated_at: now,
+          server_updated_at: now,
+          sync_status: 'synced',
+          version: 1,
+          currency: 'USD'
+        };
+        await run('INSERT INTO items (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
+          [itemId, orgId, now, now, 1, JSON.stringify(itemEntity)]);
+      }
+    }
+    return orgId;
+  };
+
   app.post('/api/auth/register-org', authLimiter, async (req, res) => {
     const { orgName, email, password, adminName } = req.body;
     if (!orgName || !email || !password || !adminName) {
@@ -728,126 +688,80 @@ function createApp(config = {}) {
         return res.status(400).json({ error: 'Email already registered' });
       }
 
-      const orgId = uuidv4();
       const userId = uuidv4();
       const passwordHash = await bcrypt.hash(password, 10);
-      const now = new Date().toISOString();
-      const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-      await run('INSERT INTO orgs (id, name, created_at, created_by_user_id, created_by_user_name, trial_ends_at, subscription_plan, subscription_status, max_locations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', 
-        [orgId, orgName, now, userId, adminName, trialEndsAt, 'subscription', 'trialing', 100]);
-      await run('INSERT INTO users (id, org_id, email, password_hash, created_at, name, role) VALUES (?, ?, ?, ?, ?, ?, ?)', 
-        [userId, orgId, email, passwordHash, now, adminName, 'admin']);
-
-      // Seed Default Categories (including TTB beer category - system, undeletable)
-      const standards = ['Malt / Grain', 'Hops', 'Yeast', 'Adjuncts', 'Chemicals', 'Packaging', 'Merch', 'Other'];
-      const BEER_CATEGORY_NAME = 'Finished Beer';
-      for (const catName of standards) {
-        const catId = uuidv4();
-        const catEntity = {
-          id: catId,
-          name: catName,
-          org_id: orgId,
-          created_at: now,
-          updated_at: now,
-          server_updated_at: now,
-          sync_status: 'synced',
-          version: 1
-        };
-        const catData = JSON.stringify(catEntity);
-        await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-          [catId, orgId, now, now, 1, catData]);
-      }
-      // TTB beer category (system, cannot be deleted); used for beer-item filtering and Finished Beer item
-      const beerCatId = uuidv4();
-      const beerCatEntity = {
-        id: beerCatId,
-        name: BEER_CATEGORY_NAME,
-        org_id: orgId,
-        created_at: now,
-        updated_at: now,
-        server_updated_at: now,
-        sync_status: 'synced',
-        version: 1,
-        is_system: true
-      };
-      await run('INSERT INTO categories (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-        [beerCatId, orgId, now, now, 1, JSON.stringify(beerCatEntity)]);
-
-      // Default milestone template for new orgs (clients sync this; they no longer create it)
-      const defaultTemplateId = uuidv4();
-      const defaultTemplateEntity = {
-        id: defaultTemplateId,
-        org_id: orgId,
-        name: 'Default',
-        milestones: buildDefaultMilestoneTemplateMilestones(),
-        is_default: true,
-        updated_at: now,
-        version: 1
-      };
-      await run('INSERT INTO milestone_templates (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-        [defaultTemplateId, orgId, now, now, 1, JSON.stringify(defaultTemplateEntity)]);
-
-      // No default Finished Beer item is created for new orgs. Beer items are created per-recipe/per-batch
-      // when needed (e.g. Mark Production Complete). Existing orgs may have been given one by migration.
-
-      // Default packaging items for keg packaging flow (Mark Production Complete)
-      const DEFAULT_PACKAGING_ITEMS = [
-        { name: 'Empty 1/6th bbl keg', category: 'Packaging', unit: 'ea' },
-        { name: 'Empty 1/2 bbl keg', category: 'Packaging', unit: 'ea' }
-      ];
-      const catRows = await all('SELECT id, data FROM categories WHERE org_id = ?', [orgId]);
-      const packagingCatId = catRows.find(r => {
-        try {
-          const d = JSON.parse(r.data || '{}');
-          return d.name === 'Packaging';
-        } catch (_) { return false; }
-      })?.id;
-      if (packagingCatId) {
-        for (const it of DEFAULT_PACKAGING_ITEMS) {
-          const itemId = uuidv4();
-          const itemEntity = {
-            id: itemId,
-            name: it.name,
-            category: it.category,
-            unit: it.unit,
-            org_id: orgId,
-            created_at: now,
-            updated_at: now,
-            server_updated_at: now,
-            sync_status: 'synced',
-            version: 1,
-            currency: 'USD'
-          };
-          await run('INSERT INTO items (id, org_id, updated_at, server_updated_at, version, data) VALUES (?, ?, ?, ?, ?, ?)',
-            [itemId, orgId, now, now, 1, JSON.stringify(itemEntity)]);
-        }
-      }
-
-      const token = generateToken();
-      await run('INSERT INTO sessions (token, user_id, org_id, created_at) VALUES (?, ?, ?, ?)',
-        [token, userId, orgId, now]);
-
-      const org = await get('SELECT max_locations FROM orgs WHERE id = ?', [orgId]);
-      const maxLocations = org != null && org.max_locations != null ? org.max_locations : 100;
-      res.json({
-        token,
-        orgId,
-        userId,
-        orgName,
-        userName: adminName,
-        role: 'admin',
-        maxLocations,
-        trialEndsAt,
-        subscriptionPlan: 'subscription',
-        subscriptionStatus: 'trialing'
-      });
+      await run('INSERT INTO users (id, email, password_hash, created_at, name) VALUES (?, ?, ?, ?, ?)',
+        [userId, email, passwordHash, new Date().toISOString(), adminName]);
+      const orgId = await createBrewery(orgName, { id: userId, name: adminName });
+      res.json(await startSession({ id: userId, name: adminName }, orgId));
       try {
         const { subject, text, html } = welcomeEmail({ userName: adminName, orgName });
         await sendEmail({ to: email, subject, text, html });
       } catch (mailErr) {
         console.error('[auth] welcome email failed:', mailErr.message);
       }
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  /** What the app needs to know about a signed-in user and their brewery. */
+  const describeSession = async (user, orgId) => {
+    const org = await get('SELECT name, max_locations, trial_ends_at, subscription_plan, subscription_status FROM orgs WHERE id = ?', [orgId]);
+    return {
+      orgId,
+      userId: user.id,
+      orgName: org ? org.name : 'Unknown Org',
+      userName: user.name || '',
+      role: await memberships.roleIn(orgId, user.id),
+      breweries: await memberships.breweriesOf(user.id),
+      maxLocations: org != null && org.max_locations != null ? org.max_locations : 100,
+      trialEndsAt: org ? org.trial_ends_at : null,
+      subscriptionPlan: org ? org.subscription_plan : 'subscription',
+      subscriptionStatus: org ? org.subscription_status : null
+    };
+  };
+
+  app.get('/api/session', authMiddleware, async (req, res) => {
+    try {
+      const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
+      if (!user) return res.status(401).json({ error: 'Invalid or expired token' });
+      res.json(await describeSession(user, req.user.orgId));
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  /** The brewery to open at sign-in: the last one used, if still a member. */
+  const openingBrewery = async (user) => {
+    const breweries = await memberships.breweriesOf(user.id);
+    return (breweries.find(b => b.id === user.org_id) || breweries[0])?.id || null;
+  };
+
+  app.post('/api/session/switch', authMiddleware, async (req, res) => {
+    try {
+      const { orgId } = req.body;
+      if (!orgId || !(await memberships.roleIn(orgId, req.user.userId))) {
+        return res.status(403).json({ error: 'You are not a member of that brewery' });
+      }
+      const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
+      const session = await startSession(user, orgId);
+      await run('DELETE FROM sessions WHERE token = ?', [req.user.token]);
+      res.json(session);
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  app.post('/api/orgs', authMiddleware, async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name) return res.status(400).json({ error: 'Enter a name for the brewery' });
+    try {
+      const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
+      res.json({ orgId: await createBrewery(name, user) });
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });
@@ -869,24 +783,9 @@ function createApp(config = {}) {
         return res.status(401).json({ error: 'Invalid credentials' });
       }
 
-      const token = generateToken();
-      const now = new Date().toISOString();
-      await run('INSERT INTO sessions (token, user_id, org_id, created_at) VALUES (?, ?, ?, ?)',
-        [token, user.id, user.org_id, now]);
-      
-      const org = await get('SELECT name, max_locations, trial_ends_at, subscription_plan, subscription_status FROM orgs WHERE id = ?', [user.org_id]);
-      res.json({ 
-        token, 
-        orgId: user.org_id, 
-        userId: user.id, 
-        orgName: org ? org.name : 'Unknown Org',
-        userName: user.name || '',
-        role: user.role || 'user',
-        maxLocations: org != null && org.max_locations != null ? org.max_locations : 100,
-        trialEndsAt: org ? org.trial_ends_at : null,
-        subscriptionPlan: org ? org.subscription_plan : 'subscription',
-        subscriptionStatus: org ? org.subscription_status : null
-      });
+      const orgId = await openingBrewery(user);
+      if (!orgId) return res.status(403).json({ error: 'You are not a member of any brewery. Ask an admin to add you.' });
+      res.json(await startSession(user, orgId));
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });
@@ -898,6 +797,7 @@ function createApp(config = {}) {
       const userId = req.user.userId;
       await run('UPDATE users SET deleted = 1 WHERE id = ?', [userId]);
       await run('DELETE FROM sessions WHERE user_id = ?', [userId]);
+      await run('DELETE FROM memberships WHERE user_id = ?', [userId]);
       res.json({ message: 'Account deleted' });
     } catch (e) {
       console.error(e);
@@ -905,31 +805,39 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/auth/invite', authMiddleware, async (req, res) => {
-    const { email, password, name } = req.body;
-    if (!email || !password || !name) return res.status(400).json({ error: 'Missing fields' });
+  /** Give someone access to this brewery, creating their account if they are new. */
+  app.post('/api/auth/invite', authMiddleware, requireAdmin, async (req, res) => {
+    const { password, role = 'user' } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    if (!email) return res.status(400).json({ error: 'Enter an email address' });
+    if (!ROLES.includes(role)) return res.status(400).json({ error: 'Unknown role' });
 
     try {
-      // Check if requesting user is admin
-      const requestingUser = await get('SELECT role FROM users WHERE id = ?', [req.user.userId]);
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admin can invite users' });
+      const { orgId } = req.user;
+      const existing = await get('SELECT id, deleted FROM users WHERE email = ?', [email]);
+      if (existing && !existing.deleted) {
+        const member = (await memberships.membersOf(orgId)).find(m => m.id === existing.id);
+        if (member?.added_here) return res.status(400).json({ error: 'This person is already in your brewery' });
+        await memberships.set(orgId, existing.id, role);
+        return res.json({ userId: existing.id, existing: true, message: 'Added. They sign in with their own password.' });
       }
+      if (!name || !password) return res.status(400).json({ error: 'This person is new. Enter their name and a temporary password.' });
 
-      const existing = await get('SELECT id FROM users WHERE email = ?', [email]);
-      if (existing) return res.status(400).json({ error: 'Email already registered' });
-
-      const userId = uuidv4();
+      const userId = existing?.id || uuidv4();
       const passwordHash = await bcrypt.hash(password, 10);
-      const now = new Date().toISOString();
+      if (existing) {
+        await run('UPDATE users SET name = ?, password_hash = ?, deleted = 0 WHERE id = ?', [name, passwordHash, userId]);
+      } else {
+        await run('INSERT INTO users (id, org_id, email, password_hash, created_at, name) VALUES (?, ?, ?, ?, ?, ?)',
+          [userId, orgId, email, passwordHash, new Date().toISOString(), name]);
+      }
+      await memberships.set(orgId, userId, role);
 
-      await run('INSERT INTO users (id, org_id, email, password_hash, created_at, name, role) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [userId, req.user.orgId, email, passwordHash, now, name, 'user']);
-
-      res.json({ userId, message: 'User created' });
+      res.json({ userId, existing: false, message: 'User created' });
       const loginUrl = RESET_BASE_URL.replace(/\/reset.*$/, '') + '/login';
       try {
-        const orgRow = await get('SELECT name FROM orgs WHERE id = ?', [req.user.orgId]);
+        const orgRow = await get('SELECT name FROM orgs WHERE id = ?', [orgId]);
         const orgName = orgRow ? orgRow.name : 'your organization';
         const { subject, text, html } = inviteEmail({ orgName, inviteeName: name, inviteeEmail: email, temporaryPassword: password, loginUrl });
         await sendEmail({ to: email, subject, text, html });
@@ -942,58 +850,49 @@ function createApp(config = {}) {
     }
   });
 
-  app.get('/api/users', authMiddleware, async (req, res) => {
+  app.get('/api/users', authMiddleware, requireAdmin, async (req, res) => {
     try {
-      const requestingUser = await get(
-        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.user.userId, req.user.orgId]
-      );
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admin can list users' });
-      }
-      const rows = await all(
-        'SELECT id, name, email, role, created_at FROM users WHERE org_id = ? AND (deleted IS NULL OR deleted = 0) ORDER BY created_at ASC',
-        [req.user.orgId]
-      );
-      res.json({ users: rows });
+      const members = await memberships.membersOf(req.user.orgId);
+      res.json({ users: members.map(({ from_groups, added_here, ...u }) => ({ ...u, fromGroups: !!from_groups, addedHere: !!added_here })) });
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });
     }
   });
 
-  app.patch('/api/users/:userId', authMiddleware, async (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const isLastAdmin = (members, userId) => members.every(m => m.role !== 'admin' || m.id === userId);
+
+  /** Change a member's role here, or their name and email. */
+  app.patch('/api/users/:userId', authMiddleware, requireAdmin, async (req, res) => {
+    const { name, email, role } = req.body || {};
+    const changesPerson = name !== undefined || email !== undefined;
+    if (changesPerson && (!String(name || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim()))) {
       return res.status(400).json({ error: 'Name and a valid email are required' });
     }
+    if (role !== undefined && !ROLES.includes(role)) return res.status(400).json({ error: 'Unknown role' });
 
     try {
-      const requestingUser = await get(
-        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.user.userId, req.user.orgId]
-      );
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admins can update users' });
+      const { orgId, userId: myId } = req.user;
+      const members = await memberships.membersOf(orgId);
+      const member = members.find(m => m.id === req.params.userId);
+      if (!member) return res.status(404).json({ error: 'User not found' });
+
+      if (role !== undefined && role !== member.role) {
+        if (!member.added_here) return res.status(400).json({ error: 'This role comes from their sign-in groups. Change it there.' });
+        if (role !== 'admin' && isLastAdmin(members, member.id)) {
+          return res.status(400).json({ error: 'The brewery must have at least one admin' });
+        }
+        await memberships.set(orgId, member.id, role);
       }
-
-      const user = await get(
-        'SELECT id FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.params.userId, req.user.orgId]
-      );
-      if (!user) return res.status(404).json({ error: 'User not found' });
-
-      const existing = await get(
-        'SELECT id FROM users WHERE email = ? AND id != ?',
-        [email, user.id]
-      );
-      if (existing) return res.status(400).json({ error: 'Email already registered' });
-
-      await run(
-        'UPDATE users SET name = ?, email = ? WHERE id = ? AND org_id = ?',
-        [name, email, user.id, req.user.orgId]
-      );
+      if (changesPerson && (name.trim() !== member.name || email.trim() !== member.email)) {
+        // The email controls password resets, so one brewery must not change it for another's member
+        if (member.id !== myId && (await memberships.breweriesOf(member.id)).length > 1) {
+          return res.status(403).json({ error: 'This person also belongs to another brewery, so their name and email cannot be changed here' });
+        }
+        const taken = await get('SELECT id FROM users WHERE email = ? AND id != ?', [email.trim(), member.id]);
+        if (taken) return res.status(400).json({ error: 'Email already registered' });
+        await run('UPDATE users SET name = ?, email = ? WHERE id = ?', [name.trim(), email.trim(), member.id]);
+      }
       res.json({ message: 'User updated' });
     } catch (e) {
       console.error('[users] update failed:', e);
@@ -1001,38 +900,18 @@ function createApp(config = {}) {
     }
   });
 
-  app.delete('/api/users/:userId', authMiddleware, async (req, res) => {
+  /** Take away access to this brewery. The person's account and other breweries are untouched. */
+  app.delete('/api/users/:userId', authMiddleware, requireAdmin, async (req, res) => {
     try {
-      const requestingUser = await get(
-        'SELECT role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.user.userId, req.user.orgId]
-      );
-      if (!requestingUser || requestingUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Only organization admins can remove users' });
-      }
-      if (req.params.userId === req.user.userId) {
-        return res.status(400).json({ error: 'You cannot remove your own account' });
-      }
-
-      const user = await get(
-        'SELECT id, role FROM users WHERE id = ? AND org_id = ? AND (deleted IS NULL OR deleted = 0)',
-        [req.params.userId, req.user.orgId]
-      );
-      if (!user) return res.status(404).json({ error: 'User not found' });
-
-      if (user.role === 'admin') {
-        const admins = await get(
-          'SELECT COUNT(*) AS count FROM users WHERE org_id = ? AND role = ? AND (deleted IS NULL OR deleted = 0)',
-          [req.user.orgId, 'admin']
-        );
-        if (admins.count <= 1) {
-          return res.status(400).json({ error: 'The organization must have at least one admin' });
-        }
-      }
-
-      await run('UPDATE users SET deleted = 1 WHERE id = ? AND org_id = ?', [user.id, req.user.orgId]);
-      await run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
-      res.json({ message: 'User removed' });
+      const { orgId, userId: myId } = req.user;
+      if (req.params.userId === myId) return res.status(400).json({ error: 'You cannot remove your own account' });
+      const members = await memberships.membersOf(orgId);
+      const member = members.find(m => m.id === req.params.userId);
+      if (!member) return res.status(404).json({ error: 'User not found' });
+      if (!member.added_here) return res.status(400).json({ error: 'Their access comes from their sign-in groups. Remove it there.' });
+      if (isLastAdmin(members, member.id)) return res.status(400).json({ error: 'The brewery must have at least one admin' });
+      await memberships.removeManual(orgId, member.id);
+      res.json({ message: member.from_groups ? 'Removed here, but their sign-in groups still give them access' : 'User removed' });
     } catch (e) {
       console.error('[users] remove failed:', e);
       res.status(500).json({ error: 'Server error' });
@@ -1090,34 +969,14 @@ function createApp(config = {}) {
   // Billing Routes
   // ========================================================
 
-  const APP_DEEP_LINK_SCHEME = process.env.APP_DEEP_LINK_SCHEME || 'brewledger';
-
-  // Public redirect for in-app browser: after Stripe checkout success, redirect to app deep link so app can close browser and confirm.
-  app.get('/api/billing/success-redirect', (req, res) => {
-    const sessionId = req.query.session_id || '';
-    const safeId = sessionId.replace(/[^a-zA-Z0-9_-]/g, '');
-    const redirectUrl = `${APP_DEEP_LINK_SCHEME}://billing/success?session_id=${encodeURIComponent(safeId)}`;
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${redirectUrl.replace(/&/g, '&amp;')}"></head><body><p>Redirecting back to BrewLedger...</p><script>window.location.href=${JSON.stringify(redirectUrl)};</script></body></html>`);
-  });
-
-  // Public page for in-app browser: after Stripe Customer Portal "Return to BrewLedger".
-  // In-app browsers (SFSafariViewController/Custom Tabs) often do not hand off custom URL schemes to the app,
-  // so we show a clear "Close this window" message; the app listens for browserFinished and refreshes.
-  app.get('/api/billing/portal-return', (req, res) => {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Return to BrewLedger</title></head><body style="font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:2rem;text-align:center;background:#f5f5f5;box-sizing:border-box;"><img src="/logo.png" alt="BrewLedger" style="width:140px;height:140px;object-fit:contain;margin-bottom:2.5rem;"><p style="font-size:2.25rem;font-weight:700;color:#1a1a1a;margin:0 0 1.5rem;line-height:1.2;">You're all set.</p><p style="font-size:1.75rem;color:#444;margin:0;line-height:1.4;">Close this window to return to BrewLedger.</p></body></html>`);
-  });
-
-  app.post('/api/billing/create-checkout-session', authMiddleware, async (req, res) => {
+  app.post('/api/billing/create-checkout-session', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
-    const { returnUrl, inAppBrowser } = req.body;
+    const { returnUrl } = req.body;
     const { orgId } = req.user;
     const baseUrl = returnUrl || process.env.BILLING_RETURN_BASE_URL || 'http://localhost:5173';
-    const successPath = inAppBrowser ? '/api/billing/success-redirect' : '/billing/success';
-    const successUrl = `${baseUrl}${successPath}?session_id={CHECKOUT_SESSION_ID}`;
+    const successUrl = `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`;
 
     try {
       const org = await get('SELECT stripe_customer_id FROM orgs WHERE id = ?', [orgId]);
@@ -1144,7 +1003,7 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/billing/confirm-subscription', authMiddleware, async (req, res) => {
+  app.post('/api/billing/confirm-subscription', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
@@ -1176,7 +1035,7 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/billing/cancel-subscription', authMiddleware, async (req, res) => {
+  app.post('/api/billing/cancel-subscription', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
@@ -1221,18 +1080,15 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/billing/create-portal-session', authMiddleware, async (req, res) => {
+  app.post('/api/billing/create-portal-session', authMiddleware, requireAdmin, async (req, res) => {
     if (!req.app.stripe) {
       return res.status(503).json({ error: 'Billing is not configured (STRIPE_SECRET_KEY)' });
     }
-    const { returnUrl, inAppBrowser } = req.body;
+    const { returnUrl } = req.body;
     const { orgId } = req.user;
     
     // Use client provided return URL or default to localhost
     const baseUrl = returnUrl || process.env.BILLING_RETURN_BASE_URL || 'http://localhost:5173';
-    // When opening portal in native in-app browser, return to a server redirect that deep-links back to the app
-    const portalReturnPath = inAppBrowser ? '/api/billing/portal-return' : '/settings';
-    const portalReturnUrl = `${baseUrl}${portalReturnPath}`;
     
     try {
       const org = await get('SELECT stripe_customer_id, stripe_subscription_id FROM orgs WHERE id = ?', [orgId]);
@@ -1243,7 +1099,7 @@ function createApp(config = {}) {
 
       const portalConfig = {
         customer: org.stripe_customer_id,
-        return_url: portalReturnUrl,
+        return_url: `${baseUrl}/settings`,
       };
 
       const session = await req.app.stripe.billingPortal.sessions.create(portalConfig);
@@ -1270,7 +1126,7 @@ function createApp(config = {}) {
   // Organization Settings Routes
   // ========================================================
 
-  app.put('/api/orgs/:orgId/brewery-info', authMiddleware, async (req, res) => {
+  app.put('/api/orgs/:orgId/brewery-info', authMiddleware, requireAdmin, async (req, res) => {
     const { orgId } = req.params;
     const { userId, orgId: userOrgId } = req.user;
 
@@ -1521,7 +1377,7 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/integrations/qbo/authorize-url', authMiddleware, async (req, res) => {
+  app.post('/api/integrations/qbo/authorize-url', authMiddleware, requireAdmin, async (req, res) => {
     if (!qboConfig.clientId || !qboConfig.clientSecret) {
       return res.status(400).json({ error: 'QBO_CLIENT_ID/SECRET not configured on server' });
     }
@@ -1529,7 +1385,7 @@ function createApp(config = {}) {
     res.json({ url: buildQboAuthUrl(state), state });
   });
 
-  app.post('/api/integrations/qbo/exchange', authMiddleware, async (req, res) => {
+  app.post('/api/integrations/qbo/exchange', authMiddleware, requireAdmin, async (req, res) => {
     try {
       const { code, realmId } = req.body;
       if (!code || !realmId) return res.status(400).json({ error: 'Missing code or realmId' });
@@ -1585,7 +1441,7 @@ function createApp(config = {}) {
     `);
   });
 
-  app.post('/api/integrations/qbo/disconnect', authMiddleware, async (req, res) => {
+  app.post('/api/integrations/qbo/disconnect', authMiddleware, requireAdmin, async (req, res) => {
     try {
       await deleteQboConnection(req.user.orgId);
       res.json({ disconnected: true });
@@ -1979,7 +1835,11 @@ function createApp(config = {}) {
       // Bulk on hand by vessel (current batch_location volumes)
       const bulkOnhand = [];
       const bulkMap = new Map();
+      const batchMap = new Map(batches.map(b => [b.id, b]));
       batchLocations.forEach(bl => {
+        const batch = batchMap.get(bl.parent_batch_id);
+        // Released splits, deleted batches and planned batches are not beer in a tank
+        if (bl.deleted_at || !batch || batch.deleted_at || (batch.status || 'PLANNED').toUpperCase() === 'PLANNED') return;
         const vessel = vesselMap.get(bl.vessel_id);
         const key = bl.vessel_id || 'unknown';
         const cur = bulkMap.get(key) || { vessel_id: key, vessel_name: vessel?.name || 'Vessel', type: vessel?.type || '', quantity: 0 };
@@ -2017,319 +1877,9 @@ function createApp(config = {}) {
     }
   });
 
-  app.post('/api/sync', authMiddleware, async (req, res) => {
-    const { changes, lastSyncTimestamp } = req.body;
-    const { orgId } = req.user; // from middleware, mapped to camelCase
-    const now = new Date().toISOString();
-
-    // Helper to process upserts
-    const processChange = async (table, entity, type) => {
-      // 1. Validate
-      const isValid = await validateEntity(type, entity, orgId);
-      if (!isValid) {
-        console.warn(`Invalid ${type} received from user ${req.user.userId}`, entity);
-        return;
-      }
-
-      // 2. Authoritative Timestamp
-      entity.server_updated_at = now;
-      
-      // Check existing record for optimistic locking and limit enforcement
-      const existingRow = await get(`SELECT version, data FROM ${table} WHERE id = ? AND org_id = ?`, [entity.id, orgId]);
-      let existingEntity = null;
-      if (existingRow) {
-        try {
-          existingEntity = JSON.parse(existingRow.data);
-        } catch (e) {}
-      }
-      
-      // Location limit enforcement (for new locations and undeletes)
-      if (type === 'location') {
-        const isNew = !existingRow;
-        const isUndelete = existingEntity && existingEntity.deleted_at && !entity.deleted_at;
-        if (isNew || isUndelete) {
-          const currentCount = await countActiveLocations(orgId);
-          const maxLocations = await getOrgMaxLocations(orgId);
-          if (currentCount >= maxLocations) {
-            console.warn(`Location limit reached for org ${orgId}. Max: ${maxLocations}, Current: ${currentCount}. Rejecting ${isNew ? 'new' : 'undeleted'} location ${entity.id}.`);
-            return; // reject
-          }
-        }
-      }
-
-      // Category: do not allow soft-delete of Finished Beer (TTB required)
-      if (type === 'category' && entity.deleted_at) {
-        const name = (existingEntity && existingEntity.name) || entity.name;
-        const isSystem = (existingEntity && existingEntity.is_system) || entity.is_system;
-        if (name === 'Finished Beer' || isSystem === true) {
-          console.warn(`Rejecting delete of TTB-required category ${entity.id} (Finished Beer or system).`);
-          return; // reject
-        }
-      }
-
-      // Item: do not allow soft-delete of the default Finished Beer item (TTB required)
-      if (type === 'item' && entity.deleted_at) {
-        const category = (existingEntity && existingEntity.category) || entity.category;
-        const name = (existingEntity && existingEntity.name) || entity.name;
-        if (category === 'Finished Beer' && name === 'Finished Beer') {
-          console.warn(`Rejecting delete of TTB-required default item ${entity.id} (Finished Beer).`);
-          return; // reject
-        }
-      }
-
-      // Idempotency check for ledger/batch_volume_adjustment
-      if (type === 'ledger' && entity.client_request_id) {
-        const dup = await get('SELECT id FROM ledger_entries WHERE client_request_id = ?', [entity.client_request_id]);
-        if (dup) {
-          console.warn(`Duplicate ledger client_request_id ${entity.client_request_id} ignored`);
-          return;
-        }
-      }
-      if (type === 'batch_volume_adjustment' && entity.client_request_id) {
-        const dup = await get('SELECT id FROM batch_volume_adjustments WHERE client_request_id = ?', [entity.client_request_id]);
-        if (dup) {
-          console.warn(`Duplicate batch_volume_adjustment client_request_id ${entity.client_request_id} ignored`);
-          return;
-        }
-      }
-
-      // 3. Optimistic Locking
-      if (existingRow) {
-        const incomingVersion = entity.version || 0;
-        const existingVersion = existingRow.version || 0;
-        
-        if (incomingVersion <= existingVersion) {
-          console.warn(`Stale update rejected for ${type} ${entity.id}. Server: v${existingVersion}, Client: v${incomingVersion}`);
-          return; // REJECT
-        }
-      }
-
-      // 4. Clamping Future Dates
-      if (entity.updated_at > now) entity.updated_at = now;
-
-      // 5. Upsert
-      // We store the full entity JSON in 'data' column
-      const dataJson = JSON.stringify(entity);
-      
-      if (type === 'ledger') {
-        // Ledger is append-only logic generally, but if ID exists we ignore (idempotency)
-        // But here we are treating it like others for simplicity of 'sync'
-        // We need specific columns for ledger
-        
-        // Check if entry already exists to avoid double-counting in cache
-        const existingLedger = await get('SELECT id FROM ledger_entries WHERE id = ?', [entity.id]);
-        
-        await run(`INSERT OR REPLACE INTO ${table} 
-          (id, org_id, item_id, location_id, batch_id, transfer_group_id, reversal_group_id, reversed_of_ledger_id, client_request_id, created_at, server_updated_at, version, data)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [entity.id, orgId, entity.item_id, entity.location_id, entity.batch_id || null, entity.transfer_group_id || null, entity.reversal_group_id || null, entity.reversed_of_ledger_id || null, entity.client_request_id || null, entity.created_at, now, entity.version, dataJson]
-        );
-
-        // Update Cache Incrementally
-        if (!existingLedger && entity.item_id && entity.location_id && typeof entity.quantity === 'number') {
-          const cacheKey = [orgId, entity.item_id, entity.location_id];
-          
-          // Try to get existing cache
-          const currentCache = await get('SELECT quantity FROM onhand_cache WHERE org_id = ? AND item_id = ? AND location_id = ?', cacheKey);
-          
-          const newQuantity = (currentCache ? currentCache.quantity : 0) + entity.quantity;
-          
-          await run(`INSERT OR REPLACE INTO onhand_cache (org_id, item_id, location_id, quantity, last_updated) VALUES (?, ?, ?, ?, ?)`,
-            [orgId, entity.item_id, entity.location_id, newQuantity, now]);
-        }
-
-      } else if (type === 'batch_volume_adjustment') {
-        await run(`INSERT OR REPLACE INTO ${table} 
-          (id, org_id, updated_at, server_updated_at, version, data, client_request_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [entity.id, orgId, entity.updated_at, now, entity.version, dataJson, entity.client_request_id || null]
-        );
-      } else {
-        await run(`INSERT OR REPLACE INTO ${table} 
-          (id, org_id, updated_at, server_updated_at, version, data)
-          VALUES (?, ?, ?, ?, ?, ?)`,
-          [entity.id, orgId, entity.updated_at, now, entity.version, dataJson]
-        );
-      }
-    };
-
-    // 1. Process Incoming Changes
-    if (changes) {
-      if (changes.items) {
-        for (const i of changes.items) await processChange('items', i, 'item');
-      }
-      if (changes.locations) {
-        for (const l of changes.locations) await processChange('locations', l, 'location');
-      }
-      if (changes.batches) {
-        for (const b of changes.batches) await processChange('batches', b, 'batch');
-      }
-      if (changes.count_sessions) {
-        for (const s of changes.count_sessions) await processChange('count_sessions', s, 'count_session');
-      }
-      if (changes.ledger_entries) {
-        for (const e of changes.ledger_entries) await processChange('ledger_entries', e, 'ledger');
-      }
-      // New Feature Types
-      if (changes.vessels) {
-        for (const v of changes.vessels) await processChange('vessels', v, 'vessel');
-      }
-      if (changes.categories) {
-        for (const c of changes.categories) await processChange('categories', c, 'category');
-      }
-      if (changes.batch_additions) {
-        for (const a of changes.batch_additions) await processChange('batch_additions', a, 'batch_addition');
-      }
-      if (changes.batch_readings) {
-        for (const r of changes.batch_readings) await processChange('batch_readings', r, 'batch_reading');
-      }
-      if (changes.packaging_runs) {
-        for (const p of changes.packaging_runs) await processChange('packaging_runs', p, 'packaging_run');
-      }
-      if (changes.variance_events) {
-        for (const v of changes.variance_events) await processChange('variance_events', v, 'variance_event');
-      }
-      if (changes.par_levels) {
-        for (const p of changes.par_levels) await processChange('par_levels', p, 'par_level');
-      }
-      if (changes.allocations) {
-        for (const a of changes.allocations) await processChange('allocations', a, 'allocation');
-      }
-      if (changes.recipes) {
-        for (const r of changes.recipes) await processChange('recipes', r, 'recipe');
-      }
-      if (changes.recipe_items) {
-        for (const ri of changes.recipe_items) await processChange('recipe_items', ri, 'recipe_item');
-      }
-      if (changes.milestone_templates) {
-        for (const mt of changes.milestone_templates) await processChange('milestone_templates', mt, 'milestone_template');
-      }
-      if (changes.batch_milestones) {
-        for (const bm of changes.batch_milestones) await processChange('batch_milestones', bm, 'batch_milestone');
-      }
-      if (changes.batch_locations) {
-        for (const bl of changes.batch_locations) await processChange('batch_locations', bl, 'batch_location');
-      }
-      if (changes.batch_volume_adjustments) {
-        for (const bva of changes.batch_volume_adjustments) await processChange('batch_volume_adjustments', bva, 'batch_volume_adjustment');
-      }
-      if (changes.batch_volume_snapshots) {
-        for (const bvs of changes.batch_volume_snapshots) await processChange('batch_volume_snapshots', bvs, 'batch_volume_snapshot');
-      }
-      if (changes.batch_location_transfers) {
-        for (const blt of changes.batch_location_transfers) await processChange('batch_location_transfers', blt, 'batch_location_transfer');
-      }
-    }
-
-    // 2. Collect Updates for Client
-    const responseUpdates = {
-      items: [],
-      locations: [],
-      batches: [],
-      count_sessions: [],
-      ledger_entries: [],
-      vessels: [],
-      categories: [],
-      batch_additions: [],
-      batch_readings: [],
-      packaging_runs: [],
-      variance_events: [],
-      par_levels: [],
-      allocations: [],
-      recipes: [],
-      recipe_items: [],
-      milestone_templates: [],
-      batch_milestones: [],
-      batch_locations: [],
-      batch_volume_adjustments: [],
-      batch_volume_snapshots: [],
-      batch_location_transfers: []
-    };
-
-    const fetchUpdates = async (table, targetArray, limit = null) => {
-      let sql = `SELECT data, server_updated_at FROM ${table} WHERE org_id = ?`;
-      const params = [orgId];
-
-      if (lastSyncTimestamp) {
-        sql += ` AND server_updated_at > ?`;
-        params.push(lastSyncTimestamp);
-      }
-      
-      // For ledger, we want to order by created_at desc to get latest
-      if (limit && table === 'ledger_entries') {
-          sql += ` ORDER BY created_at DESC LIMIT ?`;
-          params.push(limit);
-      }
-
-      const rows = await all(sql, params);
-      rows.forEach(row => {
-        if (row.data) {
-          try {
-            const entity = JSON.parse(row.data);
-            // Ensure server_updated_at is in the object we return
-            entity.server_updated_at = row.server_updated_at;
-            targetArray.push(entity);
-          } catch (e) {
-            console.error('Failed to parse JSON for row', row);
-          }
-        }
-      });
-    };
-
-    await fetchUpdates('items', responseUpdates.items);
-    await fetchUpdates('locations', responseUpdates.locations);
-    await fetchUpdates('batches', responseUpdates.batches);
-    await fetchUpdates('count_sessions', responseUpdates.count_sessions);
-    // Limit ledger to last 100 entries if this is a fresh sync (no lastSyncTimestamp) or just always?
-    // User asked: "only pull down the last 100"
-    // If we have lastSyncTimestamp, we should pull *all new* entries to keep history contiguous if client has history.
-    // BUT user said "In the application, I only want the ledger page to load the last 100 enteries" AND "I want it to only pull down the last 100".
-    // This implies even on fresh sync.
-    await fetchUpdates('ledger_entries', responseUpdates.ledger_entries, 100);
-    
-    await fetchUpdates('vessels', responseUpdates.vessels);
-    await fetchUpdates('categories', responseUpdates.categories);
-    await fetchUpdates('batch_additions', responseUpdates.batch_additions);
-    await fetchUpdates('batch_readings', responseUpdates.batch_readings);
-    await fetchUpdates('packaging_runs', responseUpdates.packaging_runs);
-    await fetchUpdates('variance_events', responseUpdates.variance_events);
-    await fetchUpdates('par_levels', responseUpdates.par_levels);
-    await fetchUpdates('allocations', responseUpdates.allocations);
-    await fetchUpdates('recipes', responseUpdates.recipes);
-    await fetchUpdates('recipe_items', responseUpdates.recipe_items);
-    await fetchUpdates('milestone_templates', responseUpdates.milestone_templates);
-    await fetchUpdates('batch_milestones', responseUpdates.batch_milestones);
-    await fetchUpdates('batch_locations', responseUpdates.batch_locations);
-    await fetchUpdates('batch_volume_adjustments', responseUpdates.batch_volume_adjustments);
-    await fetchUpdates('batch_volume_snapshots', responseUpdates.batch_volume_snapshots);
-    await fetchUpdates('batch_location_transfers', responseUpdates.batch_location_transfers);
-
-    // 3. Calculate Inventory Snapshot (Server-Side)
-    // Use cached table for performance
-    const snapshot = [];
-    try {
-      const cacheRows = await all('SELECT item_id, location_id, quantity FROM onhand_cache WHERE org_id = ?', [orgId]);
-      cacheRows.forEach(row => {
-        snapshot.push({ item_id: row.item_id, location_id: row.location_id, quantity: row.quantity });
-      });
-    } catch (e) {
-      console.error('Failed to retrieve snapshot', e);
-    }
-
-    // 4. Fetch Latest Org Status (for billing/trial sync)
-    const org = await get('SELECT subscription_plan, subscription_status, trial_ends_at FROM orgs WHERE id = ?', [orgId]);
-
-    res.json({
-      updates: responseUpdates,
-      inventory_snapshot: snapshot,
-      serverTimestamp: now,
-      orgStatus: org ? {
-        subscriptionPlan: org.subscription_plan,
-        subscriptionStatus: org.subscription_status,
-        trialEndsAt: org.trial_ends_at
-      } : null
-    });
-  });
+  app.post('/api/sync', authMiddleware, createSync({
+    get, all, run, validateEntity, countActiveLocations, getOrgMaxLocations
+  }));
 
   // ========================================================
   // AI Assistant Endpoint
@@ -2636,8 +2186,9 @@ Be helpful, concise, and accurate. Only discuss features that exist.`;
 const TLS_KEY_PATH = process.env.TLS_KEY_PATH || '';
 const TLS_CERT_PATH = process.env.TLS_CERT_PATH || '';
 
-if (require.main === module) {
+async function main() {
   const app = createApp();
+  await initDb(app.db); // brings an existing database up to the current schema
   const dbPath = process.env.DB_PATH || path.resolve(__dirname, 'database.sqlite');
   const host = process.env.HOST || '0.0.0.0';
 
@@ -2667,6 +2218,13 @@ if (require.main === module) {
       console.log(`Using SQLite database at ${dbPath}`);
     });
   }
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('Failed to start', err);
+    process.exit(1);
+  });
 }
 
 module.exports = createApp;

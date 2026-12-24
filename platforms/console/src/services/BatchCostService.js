@@ -70,7 +70,10 @@ export const BatchCostService = {
   async computeAndStore(batchId) {
     const summary = await this.compute(batchId);
     const current = await db.batches.get(batchId);
-    if (!current) return summary;
+    if (!current || current.deleted_at) return summary;
+    // Runs whenever a batch is viewed; only a real change may count as an edit
+    const stored = current.cost_summary;
+    if (stored && Object.keys(summary).every(key => stored[key] === summary[key])) return summary;
     await db.batches.update(batchId, {
       cost_summary: summary,
       updated_at: new Date().toISOString(),

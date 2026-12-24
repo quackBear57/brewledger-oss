@@ -181,7 +181,7 @@ async function ensureBeersFromRecipes() {
     if (created > 0) {
       syncMessage.value = { type: 'success', text: `Created ${created} beer(s) from recipes.` }
     } else if (allRecipes.length === 0) {
-      syncMessage.value = { type: 'info', text: 'No recipes found. Create recipes in the mobile app or add a beer manually.' }
+      syncMessage.value = { type: 'info', text: 'No recipes found. Create a recipe or add a beer manually.' }
     }
   } catch (e) {
     syncMessage.value = { type: 'error', text: e.message || 'Could not sync beers from recipes.' }

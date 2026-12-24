@@ -255,10 +255,11 @@ const loadData = async () => {
     const entries = await LedgerRepository.getEntries({
       startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
     })
-    const lossEntries = entries.filter(e => 
+    const undone = new Set(entries.map(e => e.reversed_of_ledger_id).filter(Boolean))
+    const lossEntries = entries.filter(e => !e.reversed_of_ledger_id && !undone.has(e.id) && (
       e.removal_purpose === 'loss_theft' || 
       (e.type === 'CONSUME' && e.note?.toLowerCase().includes('loss'))
-    )
+    ))
     
     // Combine and deduplicate
     const lossMap = new Map()

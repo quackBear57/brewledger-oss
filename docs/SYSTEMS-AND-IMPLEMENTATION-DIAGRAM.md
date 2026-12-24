@@ -28,11 +28,11 @@ This document is a **layered tree** from big to small: system context → reposi
 |-------|---------|-------------|
 | — | [**Master network**](#master-network--undirected-node-graph) | **Undirected node graph: one interconnected visual of all components** |
 | 0 | [System context](#level-0--system-context) | BrewLedger in the world: users, backend, Stripe, TTB |
-| 1 | [Repository and platforms](#level-1--repository-and-platforms) | server/, brewledger-app/, console/ and how they connect |
-| 2 | [Technology stack and data stores](#level-2--technology-stack-and-data-stores) | Vue, Capacitor, Express, SQLite, IndexedDB, sync boundary |
+| 1 | [Repository and platforms](#level-1--repository-and-platforms) | server/, console/ and how they connect |
+| 2 | [Technology stack and data stores](#level-2--technology-stack-and-data-stores) | Vue, Express, SQLite, IndexedDB, sync boundary |
 | 3 | [Subsystems](#level-3--subsystems) | Auth, Sync, Billing, Inventory/Ledger, Batch/Recipe, TTB |
 | 4 | [Key flows](#level-4--key-flows) | Sync–Ledger–cache, TTB data flow, Billing–sync–UI |
-| 5 | [UI and API map](#level-5--ui-and-api-map) | Mobile/console views and server API tree |
+| 5 | [UI and API map](#level-5--ui-and-api-map) | Console views and server API tree |
 | — | [Changes and bugs mapping](#changes-and-bugs-mapping) | change docs and BUGS-AND-FIXES-LOG mapped to diagram nodes |
 
 ---
@@ -56,19 +56,6 @@ flowchart LR
     AIChat
   end
 
-  subgraph mobile [Mobile app]
-    MobileApp
-    MobileViews
-    MobileRepos
-    MobileAuthService
-    MobileSyncService
-    IndexedDB
-    Dexie
-    Capacitor
-    Vue
-    Vite
-  end
-
   subgraph console [Console app]
     ConsoleApp
     ConsoleViews
@@ -78,6 +65,11 @@ flowchart LR
     BreweryInfoService
     ConsoleAuthService
     ConsoleSyncService
+    ServiceWorker
+    IndexedDB
+    Dexie
+    Vue
+    Vite
     Blog
     Landing
   end
@@ -127,13 +119,6 @@ flowchart LR
   SyncRoute --- Ledger
   BreweryInfoAPI --- BreweryInfoService
 
-  MobileApp --- MobileViews
-  MobileApp --- Vue
-  MobileApp --- Capacitor
-  MobileViews --- MobileRepos
-  MobileRepos --- MobileSyncService
-  MobileRepos --- MobileAuthService
-  MobileRepos --- IndexedDB
   IndexedDB --- Dexie
   Dexie --- Ledger
   Dexie --- Items
@@ -141,14 +126,14 @@ flowchart LR
   Dexie --- Batches
   Dexie --- BatchLocations
   Dexie --- OnhandCache
-  MobileSyncService --- SyncRoute
-  MobileAuthService --- AuthRoutes
-  MobileAuthService --- Token
   Token --- Session
   Session --- RouterGuards
   Vue --- Vite
 
   ConsoleApp --- ConsoleViews
+  ConsoleApp --- Vue
+  ConsoleApp --- ServiceWorker
+  ConsoleRepos --- IndexedDB
   ConsoleApp --- Landing
   ConsoleApp --- Blog
   ConsoleViews --- ConsoleRepos
@@ -209,24 +194,18 @@ flowchart LR
   StripeWebhook --- Stripe
   SyncRoute --- Ledger
   BreweryInfoAPI --- BreweryInfoService
-  MobileApp --- MobileViews
-  MobileApp --- Vue
-  MobileApp --- Capacitor
-  MobileViews --- MobileRepos
-  MobileRepos --- MobileSyncService
-  MobileRepos --- MobileAuthService
-  MobileRepos --- IndexedDB
   IndexedDB --- Dexie
   Dexie --- Ledger
   Dexie --- Items
   Dexie --- Locations
   Dexie --- Batches
   Dexie --- OnhandCache
-  MobileSyncService --- SyncRoute
-  MobileAuthService --- Token
   Token --- Session
   Session --- RouterGuards
   ConsoleApp --- ConsoleViews
+  ConsoleApp --- Vue
+  ConsoleApp --- ServiceWorker
+  ConsoleRepos --- IndexedDB
   ConsoleApp --- Blog
   ConsoleViews --- ConsoleRepos
   ConsoleRepos --- ConsoleSyncService
@@ -255,18 +234,17 @@ flowchart LR
 
 ## Level 0 – System context
 
-BrewLedger in the world: mobile and desktop clients, shared backend, Stripe for billing, and TTB as external reporting target.
+BrewLedger in the world: desktop and phone users, one web app, one backend, Stripe for billing, and TTB as external reporting target.
 
 ```mermaid
 flowchart TB
   subgraph users [Users]
-    MobileUser[Mobile User]
+    PhoneUser[Phone User]
     DesktopUser[Desktop User]
   end
 
   subgraph clients [Client applications]
-    MobileApp[brewledger-app\nCapacitor iOS/Android]
-    ConsoleApp[console\nDesktop SPA]
+    ConsoleApp[console\nInstallable web app]
   end
 
   subgraph backend [Backend]
@@ -279,13 +257,11 @@ flowchart TB
     TTB[TTB Form 5130.9\nReporting]
   end
 
-  MobileUser --> MobileApp
+  PhoneUser --> ConsoleApp
   DesktopUser --> ConsoleApp
-  MobileApp -->|HTTPS API + Sync| Express
   ConsoleApp -->|HTTPS API + Sync| Express
   Express --> SQLite
   Express -->|Webhooks| Stripe
-  MobileApp -->|Checkout / Portal| Stripe
   ConsoleApp -->|Checkout / Portal| Stripe
   ConsoleApp -->|Generate PDF| TTB
 ```
@@ -296,7 +272,7 @@ flowchart TB
 
 ## Level 1 – Repository and platforms
 
-Repository layout: `server/`, `platforms/brewledger-app/`, `platforms/console/` with key entrypoints and connections.
+Repository layout: `server/`, `platforms/console/` with key entrypoints and connections.
 
 ```mermaid
 flowchart TB
@@ -311,14 +287,6 @@ flowchart TB
     Migrations[migrate_*.js]
   end
 
-  subgraph mobileContent [platforms/brewledger-app/]
-    AppVue[App.vue]
-    MobileViews[views/]
-    MobileRepos[repositories/]
-    MobileServices[services/\nAuthService SyncService]
-    MobileRouter[router/]
-  end
-
   subgraph consoleContent [platforms/console/]
     ConsoleApp[App.vue]
     ConsoleViews[views/]
@@ -331,15 +299,10 @@ flowchart TB
   ServerDir --> ServerJS
   ServerDir --> InitDB
   ServerDir --> Migrations
-  PlatformsDir --> mobileContent
   PlatformsDir --> consoleContent
-  MobileViews --> MobileRepos
-  MobileRepos --> MobileServices
-  MobileRouter --> MobileViews
   ConsoleViews --> ConsoleRepos
   ConsoleRepos --> ConsoleServices
   ConsoleRouter --> ConsoleViews
-  MobileServices -->|API + Sync| ServerJS
   ConsoleServices -->|API + Sync| ServerJS
 ```
 
@@ -349,7 +312,7 @@ flowchart TB
 
 ## Level 2 – Technology stack and data stores
 
-Stack and persistence: Vue 3, Vite, Capacitor 6, Express, dual database (SQLite server, IndexedDB client via Dexie), Stripe, JWT-like auth.
+Stack and persistence: Vue 3, Vite, service worker, Express, dual database (SQLite server, IndexedDB client via Dexie), Stripe, JWT-like auth.
 
 ```mermaid
 flowchart LR
@@ -358,10 +321,6 @@ flowchart LR
     Vite[Vite]
     Tailwind[Tailwind CSS]
     Dexie[Dexie.js\nIndexedDB]
-  end
-
-  subgraph mobileOnly [Mobile only]
-    Capacitor[Capacitor 6\niOS / Android]
   end
 
   subgraph serverStack [Server stack]
@@ -380,7 +339,6 @@ flowchart LR
 
   Vue --> Vite
   Vue --> Dexie
-  Vue --> Capacitor
   ExpressNode --> SQLiteNode
   ExpressNode --> StripeAPI
   Dexie --> Push
@@ -449,7 +407,7 @@ flowchart TB
 
 ### 3.3 Billing and subscription
 
-Stripe webhook → org status → sync propagation → router guard; checkout, portal, success-redirect, portal-return; single-tier (100 locations).
+Stripe webhook → org status → sync propagation → router guard; checkout, portal; single-tier (100 locations).
 
 ```mermaid
 flowchart TB
@@ -675,58 +633,7 @@ flowchart LR
 
 ## Level 5 – UI and API map
 
-### 5.1 Mobile (brewledger-app) view tree
-
-Router → views → repositories → SyncService / AuthService; Capacitor deeplinks (brewledger://settings, brewledger://billing/success).
-
-```mermaid
-flowchart TB
-  subgraph mobileRoutes [Routes and views]
-    Dashboard[Dashboard]
-    Inventory[Inventory]
-    ItemsList[ItemsList]
-    LocationsList[LocationsList]
-    BatchesList[BatchesList]
-    BatchDetail[BatchDetail]
-    BatchForm[BatchForm]
-    BatchRecipeConsume[BatchRecipeConsume]
-    Receive[Receive]
-    Consume[Consume]
-    Transfer[Transfer]
-    Count[Count]
-    CountSession[CountSession]
-    Ledger[Ledger]
-    RemoveBeer[RemoveBeer]
-    ReorderList[ReorderList]
-    LowStock[LowStock]
-    Export[Export]
-    Settings[Settings]
-    Billing[Billing]
-    MilestoneTemplates[MilestoneTemplates]
-    MilestoneTemplateForm[MilestoneTemplateForm]
-    VesselsList[VesselsList]
-    Login[Login]
-    Register[Register]
-    ItemForm[ItemForm]
-    LocationForm[LocationForm]
-    RecipeList[RecipeList]
-    RecipeForm[RecipeForm]
-  end
-
-  subgraph mobileLayer [Data layer]
-    Repos[repositories/]
-    AuthService[AuthService]
-    SyncService[SyncService]
-  end
-
-  mobileRoutes --> Repos
-  Repos --> SyncService
-  Repos --> AuthService
-```
-
-*Next: [5.2 Console view tree](#52-console-view-tree)*
-
-### 5.2 Console view tree
+### 5.1 Console view tree
 
 Landing (/), Dashboard, Inventory, Ledger, BatchesList, BatchDetail, BatchForm, Reports (TTBForm), Removals, Racking, Losses, ParLevels, Settings, Blog (The Ledger), AIAssistant, CsvSearch → repositories + TTBFormService / BreweryInfoService / TTBPDFExportService.
 
@@ -747,6 +654,9 @@ flowchart TB
     Racking[Racking]
     Losses[Losses]
     ParLevels[ParLevels]
+    Count[Count / CountSession]
+    ReorderList[ReorderList]
+    ExportC[Export]
     Analytics[Analytics]
     SettingsC[Settings]
     MilestoneTemplatesC[MilestoneTemplates]
@@ -779,9 +689,9 @@ flowchart TB
   ReposC --> AuthServiceC
 ```
 
-*Above: [5.1 Mobile](#51-mobile-brewledger-app-view-tree) | Next: [5.3 Server API tree](#53-server-api-tree)*
+*Next: [5.2 Server API tree](#52-server-api-tree)*
 
-### 5.3 Server API tree
+### 5.2 Server API tree
 
 Health, Auth, Billing, Orgs (brewery-info), Item-templates, Locations, Sync, AI, static + SPA fallback.
 
@@ -806,8 +716,6 @@ flowchart TB
   end
 
   subgraph billingRoutes [Billing]
-    SuccessRedirect[GET /api/billing/success-redirect]
-    PortalReturn[GET /api/billing/portal-return]
     CreateCheckout[POST /api/billing/create-checkout-session]
     ConfirmSub[POST /api/billing/confirm-subscription]
     CancelSub[POST /api/billing/cancel-subscription]
@@ -835,8 +743,6 @@ flowchart TB
   Auth --> RegisterOrg
   Auth --> LoginRoute
   Auth --> Invite
-  BillingAPI --> SuccessRedirect
-  BillingAPI --> PortalReturn
   BillingAPI --> CreateCheckout
   BillingAPI --> ConfirmSub
   BillingAPI --> CancelSub
@@ -852,7 +758,7 @@ flowchart TB
   AIAPI --> PostAIChat
 ```
 
-*Above: [5.2 Console](#52-console-view-tree) | Next: [Changes and bugs mapping](#changes-and-bugs-mapping)*
+*Above: [5.1 Console](#51-console-view-tree) | Next: [Changes and bugs mapping](#changes-and-bugs-mapping)*
 
 ---
 
@@ -863,10 +769,8 @@ Major `changes/*` and [BUGS-AND-FIXES-LOG.md](../BUGS-AND-FIXES-LOG.md) mapped t
 | Change or bug | Diagram nodes / subsystems |
 |---------------|----------------------------|
 | **vessel-split-batch-locations-analysis** | Batch/Recipe: `batch_locations`, BatchLocationRepository, vessel splits, transferSplit |
-| **batch-detail-redesign** | Level 5: BatchDetail (mobile + console); Level 3: Batch entities, milestones |
+| **batch-detail-redesign** | Level 5: BatchDetail; Level 3: Batch entities, milestones |
 | **batch-tracking-console-migration** | Level 5: Console BatchesList, BatchDetail, BatchForm, BatchRecipeConsume; Level 3: Batch/Recipe |
-| **billing-portal-deeplink-return** | Level 4: Billing–sync–UI; Level 5: Server API `portal-return`; mobile brewledger://settings |
-| **billing-mobile-cleanup** | Level 3: Billing; Level 5: Mobile Billing view |
 | **single-tier-billing-migration** | Level 3: Billing (single-tier, 100 locations, one price) |
 | **server-error-handling-billing-overview** | Level 5: Server API (error middleware, billing route guards) |
 | **ttb-beer-ledger-implementation** / **TTB-BEER-LEDGER-IMPLEMENTATION-LOG** | Level 3: TTB; Level 4: TTB data flow; beer category, RECEIVE, forced Production Complete milestone |

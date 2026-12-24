@@ -48,7 +48,7 @@ export const BatchLocationTransferRepository = {
 
     const transferId = uuidv4();
 
-    await db.transaction('rw', [db.batch_location_transfers, db.batch_locations], async () => {
+    await db.transaction('rw', [db.batch_location_transfers, db.batch_locations, db.batches, db.vessels], async () => {
       if (!destBatchLocationId && destination_vessel_id) {
         const existing = await db.batch_locations
           .where('parent_batch_id')
@@ -97,13 +97,5 @@ export const BatchLocationTransferRepository = {
     });
 
     return await db.batch_location_transfers.get(transferId);
-  },
-
-  async applyRemoteUpsert(transfer) {
-    if (transfer.deleted_at) {
-      await db.batch_location_transfers.delete(transfer.id);
-      return;
-    }
-    await db.batch_location_transfers.put(transfer);
   }
 };

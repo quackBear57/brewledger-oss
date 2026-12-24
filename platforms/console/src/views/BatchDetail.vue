@@ -31,7 +31,12 @@
               </span>
             </div>
           </div>
-          <span class="badge shrink-0" :class="getStatusClass(computedStatus)">{{ computedStatus }}</span>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="badge" :class="getStatusClass(computedStatus)">{{ computedStatus }}</span>
+            <button type="button" class="btn btn-secondary btn-sm text-danger-600 dark:text-danger-400" :disabled="deletingBatch" @click="confirmDeleteBatch">
+              {{ deletingBatch ? 'Deleting…' : 'Delete batch' }}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -47,7 +52,7 @@
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Pre-boil</span>{{ batch.pre_boil_volume ?? recipeDetails.pre_boil_volume ?? '—' }} {{ batch.planned_volume_unit || recipeDetails.base_volume_unit || '' }}</div>
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target OG</span>{{ recipeDetails.target_og ?? '—' }}</div>
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target FG</span>{{ recipeDetails.target_fg ?? '—' }}</div>
-              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target ABV</span>{{ recipeDetails.target_abv != null ? `${recipeDetails.target_abv}%` : '—' }}</div>
+              <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target ABV</span>{{ formatAbv(recipeDetails.target_abv) }}</div>
             </div>
             <p v-if="recipeDetails.description" class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{{ recipeDetails.description }}</p>
           </div>
@@ -749,9 +754,11 @@
 </template>
 
 <script setup>
+import { formatAbv } from '../utils/abv'
 import { ref, onMounted, onActivated, computed, reactive, watch, inject, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BatchRepository } from '../repositories/BatchRepository'
+import { isPlannedBatch } from '../utils/batchStatus'
 import { BatchLocationRepository } from '../repositories/BatchLocationRepository'
 import { VesselRepository } from '../repositories/VesselRepository'
 import { BatchAdditionRepository } from '../repositories/BatchAdditionRepository'
@@ -1377,6 +1384,29 @@ const computedStatus = computed(() => {
   return lastByOrder || batch.value?.status || 'PLANNED'
 })
 
+const deletingBatch = ref(false)
+const confirmDeleteBatch = () => {
+  showConfirm(
+    'Delete batch',
+    `Delete "${batch.value.name}"? This hides the batch and releases its vessels. Inventory ledger history is kept.`,
+    deleteBatch,
+    'danger',
+    'Delete batch'
+  )
+}
+const deleteBatch = async () => {
+  deletingBatch.value = true
+  try {
+    await BatchRepository.delete(batch.value.id)
+    SyncService.sync()
+    router.replace('/batches')
+  } catch (e) {
+    showAlert('Error', e.message || 'Failed to delete batch.', 'danger')
+  } finally {
+    deletingBatch.value = false
+  }
+}
+
 const toggleMilestone = async (defId) => {
   const existing = milestones.value.find(m => (m.milestone_definition_id || m.milestone_type) === defId)
   const originalMilestones = JSON.parse(JSON.stringify(milestones.value))
@@ -1384,6 +1414,8 @@ const toggleMilestone = async (defId) => {
     if (existing && existing.completed) {
       await BatchMilestoneRepository.update(existing.id, { completed: false })
     } else {
+      // Check before recording the milestone, so a blocked start leaves nothing behind
+      if (isPlannedBatch(batch.value)) await BatchLocationRepository.assertBatchCanStart(batch.value.id)
       await BatchMilestoneRepository.ensure(batch.value.id, defId, new Date().toISOString())
     }
     milestones.value = await BatchMilestoneRepository.getByBatchId(batch.value.id)
@@ -1396,7 +1428,7 @@ const toggleMilestone = async (defId) => {
   } catch (e) {
     console.error('Milestone toggle failed', e)
     milestones.value = originalMilestones
-    showAlert('Error', 'Failed to update milestone.', 'danger')
+    showAlert('Error', e.message || 'Failed to update milestone.', 'danger')
   }
 }
 

@@ -1,4 +1,4 @@
-import { db } from '../db';
+import { openDatabaseFor } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
@@ -18,35 +18,41 @@ export const AuthService = {
         maxLocations: localStorage.getItem('maxLocations'),
         userName: localStorage.getItem('userName'),
         role: localStorage.getItem('userRole'),
+        breweries: JSON.parse(localStorage.getItem('breweries') || '[]'),
         lastSyncTimestamp: localStorage.getItem('lastSyncTimestamp'),
         trialEndsAt: localStorage.getItem('trialEndsAt'),
         subscriptionPlan: localStorage.getItem('subscriptionPlan'),
         subscriptionStatus: localStorage.getItem('subscriptionStatus')
       };
     } catch (e) {
-      this.logout();
+      await this.logout();
       return null;
     }
   },
 
-  // Check token validity proactively
+  /**
+   * Ask the server about this sign-in and refresh the saved details.
+   * Being offline is not a reason to sign out; only the server saying so (401) is.
+   */
   async checkAuth() {
     const token = localStorage.getItem('token');
-    if (!token) return false;
-
+    if (!token) return;
     try {
-      // Just try to fetch updates with empty changes to verify token
-      await axios.post(`${API_BASE_URL}/sync`, 
-        { changes: {}, lastSyncTimestamp: null },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return true;
+      const { data } = await axios.get(`${API_BASE_URL}/session`, {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 10000
+      });
+      if (localStorage.getItem('token') === token) await this.setSession({ ...data, token });
     } catch (e) {
-      if (e.response && e.response.status === 401) {
-        this.logout();
-      }
-      return false;
+      if (e.response?.status === 401) await this.endSession(token);
     }
+  },
+
+  /** The server no longer accepts this token. Data on the device stays for the next sign-in. */
+  async endSession(token) {
+    if (localStorage.getItem('token') !== token) return;
+    await this.clearSession();
+    window.location.href = '/login?expired=1';
   },
 
   async setSession(session) {
@@ -54,8 +60,11 @@ export const AuthService = {
     localStorage.setItem('orgId', session.orgId);
     localStorage.setItem('userId', session.userId);
     localStorage.setItem('orgName', session.orgName);
+    // Finish creating it before moving on; see onDevice in db.js
+    await openDatabaseFor(session.orgId, session.userId).open();
     if (session.maxLocations) localStorage.setItem('maxLocations', session.maxLocations);
     if (session.userName) localStorage.setItem('userName', session.userName);
+    if (session.breweries) localStorage.setItem('breweries', JSON.stringify(session.breweries));
     if (session.role) localStorage.setItem('userRole', session.role);
     if (session.deviceId) localStorage.setItem('device_id', session.deviceId);
     if (session.lastSyncTimestamp) localStorage.setItem('lastSyncTimestamp', session.lastSyncTimestamp);
@@ -74,6 +83,7 @@ export const AuthService = {
     localStorage.removeItem('orgName');
     localStorage.removeItem('userName');
     localStorage.removeItem('userRole');
+    localStorage.removeItem('breweries');
     localStorage.removeItem('lastSyncTimestamp');
     localStorage.removeItem('trialEndsAt');
     localStorage.removeItem('subscriptionPlan');

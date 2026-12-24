@@ -25,7 +25,7 @@
     <!-- Prominent tour banner: new-user CTA, permanently dismissible -->
     <div
       v-if="showTourBanner"
-      class="mb-6 rounded-xl border-2 border-primary-200 dark:border-primary-700 bg-primary-50 dark:bg-primary-950/60 p-5 flex items-center justify-between gap-4 shadow-sm"
+      class="mb-6 rounded-xl border-2 border-primary-200 dark:border-primary-700 bg-primary-50 dark:bg-primary-950/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
     >
       <div class="flex items-center gap-4 flex-1 min-w-0">
         <div class="w-12 h-12 rounded-xl bg-primary-200 dark:bg-primary-800 flex items-center justify-center shrink-0">
@@ -445,6 +445,7 @@
 </template>
 
 <script setup>
+import { isPlannedBatch } from '../utils/batchStatus'
 import { ref, onMounted, onUnmounted, watch, computed, inject } from 'vue'
 
 const tutorial = inject('tutorial', null)
@@ -706,7 +707,7 @@ const loadData = async () => {
     const batchLocations = await BatchLocationRepository.getByBatchIds(batches.map(b => b.id))
     const batchMap = new Map(batches.map(b => [b.id, b]))
     vesselOverview.value = batchLocations
-      .filter(bl => bl && Number(bl.current_volume) > 0)
+      .filter(bl => bl && Number(bl.current_volume) > 0 && !isPlannedBatch(batchMap.get(bl.parent_batch_id)))
       .map(bl => {
         const vessel = vesselMap.get(bl.vessel_id)
         const batch = batchMap.get(bl.parent_batch_id)

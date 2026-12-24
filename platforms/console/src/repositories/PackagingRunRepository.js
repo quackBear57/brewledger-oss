@@ -46,7 +46,7 @@ export const PackagingRunRepository = {
     // Fix DataCloneError by ensuring plain objects (no Proxies)
     const runPlain = JSON.parse(JSON.stringify(newRun));
     
-    await db.transaction('rw', [db.packaging_runs, db.ledger_entries, db.onhand_cache], async () => {
+    await db.transaction('rw', [db.packaging_runs, db.ledger_entries, db.onhand_cache, db.items], async () => {
       // 1. Create Packaging Run
       await db.packaging_runs.add(runPlain);
 
@@ -102,14 +102,5 @@ export const PackagingRunRepository = {
     await BatchCostService.computeAndStore(run.batch_id);
 
     return newRun;
-  },
-
-  async applyRemoteUpsert(run) {
-    const local = await db.packaging_runs.get(run.id);
-    if (!local) {
-      await db.packaging_runs.put(run);
-    } else {
-      await db.packaging_runs.put(run);
-    }
   }
 };

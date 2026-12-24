@@ -32,19 +32,6 @@ flowchart LR
     AIChat
   end
 
-  subgraph mobile [Mobile app]
-    MobileApp
-    MobileViews
-    MobileRepos
-    MobileAuthService
-    MobileSyncService
-    IndexedDB
-    Dexie
-    Capacitor
-    Vue
-    Vite
-  end
-
   subgraph console [Console app]
     ConsoleApp
     ConsoleViews
@@ -54,6 +41,11 @@ flowchart LR
     BreweryInfoService
     ConsoleAuthService
     ConsoleSyncService
+    ServiceWorker
+    IndexedDB
+    Dexie
+    Vue
+    Vite
     Blog
     Landing
   end
@@ -103,13 +95,6 @@ flowchart LR
   SyncRoute --- Ledger
   BreweryInfoAPI --- BreweryInfoService
 
-  MobileApp --- MobileViews
-  MobileApp --- Vue
-  MobileApp --- Capacitor
-  MobileViews --- MobileRepos
-  MobileRepos --- MobileSyncService
-  MobileRepos --- MobileAuthService
-  MobileRepos --- IndexedDB
   IndexedDB --- Dexie
   Dexie --- Ledger
   Dexie --- Items
@@ -117,14 +102,14 @@ flowchart LR
   Dexie --- Batches
   Dexie --- BatchLocations
   Dexie --- OnhandCache
-  MobileSyncService --- SyncRoute
-  MobileAuthService --- AuthRoutes
-  MobileAuthService --- Token
   Token --- Session
   Session --- RouterGuards
   Vue --- Vite
 
   ConsoleApp --- ConsoleViews
+  ConsoleApp --- Vue
+  ConsoleApp --- ServiceWorker
+  ConsoleRepos --- IndexedDB
   ConsoleApp --- Landing
   ConsoleApp --- Blog
   ConsoleViews --- ConsoleRepos

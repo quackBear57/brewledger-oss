@@ -243,7 +243,7 @@ async function main() {
       inserted++;
     }
 
-    console.log(`Inserted ${inserted} ledger entries for ${EMAIL}. Sync the console/mobile app to see them.`);
+    console.log(`Inserted ${inserted} ledger entries for ${EMAIL}. Sync the console to see them.`);
   } catch (err) {
     console.error(err);
     process.exit(1);

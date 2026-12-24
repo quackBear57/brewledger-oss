@@ -4,6 +4,7 @@ import { AuthService } from '../services/AuthService';
 import { BatchMilestoneRepository } from './BatchMilestoneRepository';
 import { BatchLocationRepository } from './BatchLocationRepository';
 import { MilestoneTemplateRepository } from './MilestoneTemplateRepository';
+import { isPlannedBatch } from '../utils/batchStatus';
 
 const getContext = async () => {
   const session = await AuthService.getSession();
@@ -105,7 +106,11 @@ export const BatchRepository = {
   async update(id, updates) {
     const { now } = await getContext();
     const current = await this.getById(id);
-    const updated = { ...updates, updated_at: now, sync_status: 'pending', version: (current && current.version ? current.version : 0) + 1 };
+    if (!current) return null; // deleted: a late edit must not bring it back or reset its version
+    if (updates.status && isPlannedBatch(current) && !isPlannedBatch(updates)) {
+      await BatchLocationRepository.assertBatchCanStart(id);
+    }
+    const updated = { ...updates, updated_at: now, sync_status: 'pending', version: (current.version || 0) + 1 };
     await db.batches.update(id, updated);
     return await this.getById(id);
   },
@@ -140,6 +145,5 @@ export const BatchRepository = {
         });
       }
     });
-  },
-  async applyRemoteUpsert(batch) { await db.batches.put(batch); }
+  }
 };

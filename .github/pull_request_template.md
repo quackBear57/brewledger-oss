@@ -8,7 +8,7 @@
 - [ ] I understand contributions are licensed under [Apache License 2.0](LICENSE)
 - [ ] Change is focused (one logical fix or feature)
 - [ ] Documentation updated if setup, config, or behavior changed
-- [ ] Relevant tests run (`npm test` in `platforms/console/`, `platforms/brewledger-app/`, and/or `server/`)
+- [ ] Relevant tests run (`npm test` in `platforms/console/` and/or `server/`)
 - [ ] No secrets, `.env` files, or credentials included
 - [ ] Follows existing code conventions in the files touched
 

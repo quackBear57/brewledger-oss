@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthService } from '../services/AuthService';
+import { isPlannedBatch } from '../utils/batchStatus';
 
 const getContext = async () => {
   const session = await AuthService.getSession();
@@ -10,15 +11,28 @@ const getContext = async () => {
   };
 };
 
-const assertVesselAvailable = async (vesselId, batchId, ignoreId = null) => {
-  if (!vesselId || !batchId) return;
+/** Active (started) batches other than batchId that currently occupy the vessel. */
+const getOccupyingBatches = async (vesselId, batchId, ignoreId = null) => {
   const { orgId } = await getContext();
-  const conflicts = await db.batch_locations
+  const splits = await db.batch_locations
     .where('vessel_id').equals(vesselId)
     .filter((bl) => !bl.deleted_at && bl.parent_batch_id !== batchId && bl.id !== ignoreId && (!orgId || !bl.org_id || bl.org_id === orgId))
     .toArray();
-  if (conflicts.length) {
-    throw new Error('This vessel is already assigned to another batch.');
+  const batches = await db.batches.bulkGet(splits.map((bl) => bl.parent_batch_id));
+  // An unknown parent counts as occupied: better to block than to double-fill a tank.
+  return batches
+    .map((batch) => batch || { name: 'another batch' })
+    .filter((batch) => !batch.deleted_at && !isPlannedBatch(batch));
+};
+
+/** Any number of planned batches may share a vessel, but only one started batch may occupy it. */
+const assertVesselAvailable = async (vesselId, batchId, ignoreId = null) => {
+  if (!vesselId || !batchId) return;
+  if (isPlannedBatch(await db.batches.get(batchId))) return;
+  const [occupant] = await getOccupyingBatches(vesselId, batchId, ignoreId);
+  if (occupant) {
+    const vessel = await db.vessels.get(vesselId);
+    throw new Error(`${vessel?.name || 'This vessel'} is in use by ${occupant.name}. Finish or move that batch first.`);
   }
 };
 
@@ -43,6 +57,17 @@ export const BatchLocationRepository = {
       .equals(batchId)
       .filter((r) => !r.deleted_at)
       .toArray();
+  },
+
+  /** Throws if starting this planned batch would put it in a vessel another started batch occupies. */
+  async assertBatchCanStart(batchId) {
+    for (const split of await this.getByBatchId(batchId)) {
+      const [occupant] = await getOccupyingBatches(split.vessel_id, batchId, split.id);
+      if (occupant) {
+        const vessel = await db.vessels.get(split.vessel_id);
+        throw new Error(`Can't start this batch: ${vessel?.name || 'its vessel'} is in use by ${occupant.name}. Finish or move that batch first.`);
+      }
+    }
   },
 
   /** Get all batch_locations for the given batch IDs (e.g. for list views). */
@@ -259,13 +284,5 @@ export const BatchLocationRepository = {
       await this.update(sourceBatchLocationId, { current_volume: newSourceVol });
     }
     return results;
-  },
-
-  async applyRemoteUpsert(split) {
-    if (split.deleted_at) {
-      await db.batch_locations.delete(split.id);
-      return;
-    }
-    await db.batch_locations.put(split);
   }
 };

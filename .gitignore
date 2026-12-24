@@ -36,14 +36,6 @@ Thumbs.db
 *.swp
 *.swo
 
-# Capacitor / native build artifacts
-platforms/brewledger-app/android/.gradle/
-platforms/brewledger-app/android/app/build/
-platforms/brewledger-app/ios/App/Pods/
-platforms/brewledger-app/ios/App/build/
-platforms/brewledger-app/ios/App/App/public/
-platforms/brewledger-app/ios/DerivedData/
-
 # Internal dev (private repo; excluded from public export)
 changes/
 .cursor/

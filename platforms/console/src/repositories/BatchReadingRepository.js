@@ -34,14 +34,5 @@ export const BatchReadingRepository = {
     
     await db.batch_readings.add(readingPlain);
     return newReading;
-  },
-
-  async applyRemoteUpsert(reading) {
-    const local = await db.batch_readings.get(reading.id);
-    if (!local) {
-      await db.batch_readings.put(reading);
-    } else {
-      await db.batch_readings.put(reading);
-    }
   }
 };

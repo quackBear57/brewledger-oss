@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { AuthService } from '../services/AuthService'
 import { TUTORIAL_STORAGE_KEY_PREFIX } from '../services/tutorial/tutorialSteps'
 import { getRuntimeConfig } from '../config'
+import { useSession } from '../composables/useSession'
 
 // Import views
 import Landing from '../views/Landing.vue'
@@ -42,7 +43,12 @@ import Vessels from '../views/Vessels.vue'
 import Serving from '../views/Serving.vue'
 import BillingRedirect from '../views/BillingRedirect.vue'
 import Integrations from '../views/Integrations.vue'
+import SyncIssues from '../views/SyncIssues.vue'
 import SalesOrder from '../views/SalesOrder.vue'
+import Count from '../views/Count.vue'
+import CountSession from '../views/CountSession.vue'
+import ReorderList from '../views/ReorderList.vue'
+import Export from '../views/Export.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -65,6 +71,12 @@ const router = createRouter({
     { path: '/locations/add', component: LocationForm, meta: { requiresAuth: true, title: 'Add Location - BrewLedger' } },
     { path: '/locations/:id/edit', component: LocationForm, meta: { requiresAuth: true, title: 'Edit Location - BrewLedger' } },
     { path: '/par-levels', component: ParLevels, meta: { requiresAuth: true, title: 'Par Levels - BrewLedger' } },
+    { path: '/count', component: Count, meta: { requiresAuth: true, title: 'Count - BrewLedger' } },
+    { path: '/count/:locationId', component: CountSession, meta: { requiresAuth: true, title: 'Count - BrewLedger' } },
+    { path: '/reorder', component: ReorderList, meta: { requiresAuth: true, title: 'Reorder - BrewLedger' } },
+    { path: '/export', component: Export, meta: { requiresAuth: true, title: 'Export - BrewLedger' } },
+    { path: '/low-stock', redirect: '/reorder' },
+    { path: '/remove-beer', redirect: '/removals' },
     { path: '/recipes', component: RecipeList, meta: { requiresAuth: true, title: 'Recipes - BrewLedger' } },
     { path: '/recipes/add', component: RecipeForm, meta: { requiresAuth: true, title: 'New Recipe - BrewLedger' } },
     { path: '/recipes/:id/edit', component: RecipeForm, meta: { requiresAuth: true, title: 'Edit Recipe - BrewLedger' } },
@@ -86,6 +98,7 @@ const router = createRouter({
     { path: '/tools/bbl-to-case', component: BblToCase, meta: { requiresAuth: false, isTools: true, title: 'BBL to Case Converter | BrewLedger' } },
     { path: '/tools/csv-search', component: CsvSearch, meta: { requiresAuth: false, isTools: true, title: 'CSV Search | BrewLedger' } },
     { path: '/settings', component: Settings, meta: { requiresAuth: true, title: 'Settings - BrewLedger' } },
+    { path: '/sync-issues', component: SyncIssues, meta: { requiresAuth: true, title: 'Needs attention - BrewLedger' } },
     { path: '/billing/success', component: BillingRedirect, meta: { requiresAuth: true, title: 'Billing - BrewLedger' } },
     { path: '/billing/cancel', component: BillingRedirect, meta: { requiresAuth: true, title: 'Billing - BrewLedger' } },
     { path: '/milestone-templates', component: MilestoneTemplates, meta: { requiresAuth: true, title: 'Milestone Templates - BrewLedger' } },
@@ -95,8 +108,8 @@ const router = createRouter({
 })
 
 // Auth guard
-let tokenValidationCache = { isValid: null, timestamp: 0 }
-const TOKEN_VALIDATION_CACHE_MS = 60000 // Cache for 1 minute
+let lastSessionCheck = 0
+const SESSION_CHECK_MS = 60000
 
 /** Routes the tutorial may navigate to. When trial is expired, allow these if user has active tutorial. */
 const TUTORIAL_ROUTE_PATHS = [
@@ -123,7 +136,7 @@ function isTutorialRoute(path) {
 
 // Export function to clear cache (for logout)
 export const clearTokenCache = () => {
-  tokenValidationCache = { isValid: null, timestamp: 0 }
+  lastSessionCheck = 0
 }
 
 router.beforeEach(async (to, from, next) => {
@@ -145,18 +158,10 @@ router.beforeEach(async (to, from, next) => {
 
   // Check subscription status and token validity for protected routes
   if (requiresAuth && token) {
-    // Check token validity (with caching)
-    const now = Date.now()
-    let isValid = tokenValidationCache.isValid
-    
-    if (!isValid || (now - tokenValidationCache.timestamp) > TOKEN_VALIDATION_CACHE_MS) {
-      isValid = await AuthService.checkAuth()
-      tokenValidationCache = { isValid, timestamp: now }
-    }
-    
-    if (!isValid) {
-      next('/login')
-      return
+    // In the background, so pages open at once and also work offline
+    if (Date.now() - lastSessionCheck > SESSION_CHECK_MS) {
+      lastSessionCheck = Date.now()
+      AuthService.checkAuth().then(useSession().refreshSession)
     }
 
     // Check subscription status
@@ -194,15 +199,6 @@ router.beforeEach(async (to, from, next) => {
   }
 
   next()
-})
-
-// Clear cache on route changes that might affect auth
-router.beforeEach(() => {
-  // Clear cache if token is removed from localStorage
-  const token = localStorage.getItem('token')
-  if (!token && tokenValidationCache.isValid !== null) {
-    tokenValidationCache = { isValid: null, timestamp: 0 }
-  }
 })
 
 export default router

@@ -56,6 +56,5 @@ export const BatchMilestoneRepository = {
     const idx = LEGACY_TYPE_TO_INDEX[legacyType];
     if (idx == null || idx >= defs.length) return null;
     return defs[idx].id;
-  },
-  async applyRemoteUpsert(milestone) { await db.batch_milestones.put(milestone); }
+  }
 };

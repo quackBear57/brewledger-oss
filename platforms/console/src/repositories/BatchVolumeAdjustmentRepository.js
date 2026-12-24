@@ -52,13 +52,5 @@ export const BatchVolumeAdjustmentRepository = {
         row.sync_status = 'pending';
         row.version = (row.version || 0) + 1;
       });
-  },
-
-  async applyRemoteUpsert(adjustment) {
-    if (adjustment.deleted_at) {
-      await db.batch_volume_adjustments.delete(adjustment.id);
-      return;
-    }
-    await db.batch_volume_adjustments.put(adjustment);
   }
 };

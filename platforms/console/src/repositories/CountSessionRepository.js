@@ -65,14 +65,5 @@ export const CountSessionRepository = {
       sync_status: 'pending',
       version: (current && current.version ? current.version : 0) + 1
     });
-  },
-
-  async applyRemoteUpsert(session) {
-    const local = await db.count_sessions.get(session.id);
-    if (!local) {
-      await db.count_sessions.put(session);
-    } else {
-      await db.count_sessions.put(session);
-    }
   }
 };

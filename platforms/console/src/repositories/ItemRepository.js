@@ -121,19 +121,6 @@ export const ItemRepository = {
     });
   },
 
-  async applyRemoteUpsert(item) {
-    const local = await db.items.get(item.id);
-    if (!local) {
-      await db.items.put(item);
-    } else {
-      // If remote is newer, overwrite.
-      // If we have local changes pending, we might have a conflict.
-      // Simple rule: Server wins. Overwrite.
-      // (Advanced: compare timestamps, but user asked for "Server Authoritative")
-      await db.items.put(item);
-    }
-  },
-
   /**
    * Items in the beer category (Finished Beer) for TTB and production complete.
    * @param {{ includeDeleted?: boolean }} [options] - If includeDeleted is true, soft-deleted beer items are included (for TTB reporting so historical ledger entries count).

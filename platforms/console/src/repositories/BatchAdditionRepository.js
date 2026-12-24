@@ -111,14 +111,5 @@ export const BatchAdditionRepository = {
     await BatchCostService.computeAndStore(addition.batch_id);
 
     return newAddition;
-  },
-
-  async applyRemoteUpsert(addition) {
-    const local = await db.batch_additions.get(addition.id);
-    if (!local) {
-      await db.batch_additions.put(addition);
-    } else {
-      await db.batch_additions.put(addition);
-    }
   }
 };

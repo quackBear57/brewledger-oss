@@ -1,9 +1,35 @@
+const VESSEL_IN_USE = 'Its vessel is in use by another started batch.';
+
 /**
  * Entity validation for sync. Expects get from db (passed via ctx).
  * @param {(sql: string, params?: any[]) => Promise<any>} get
- * @returns {(type: string, entity: any, orgId: string) => Promise<boolean>}
+ * @returns {(type: string, entity: any, orgId: string) => Promise<true | false | string>} true when valid, otherwise false or a reason to show the user
  */
 function createValidateEntity(get) {
+  const isPlanned = (status) => (status || 'PLANNED').toUpperCase() === 'PLANNED';
+
+  // A batch the server has not seen counts as started, so an unknown state never double-fills a tank.
+  const isStartedBatch = async (batchId, orgId) => {
+    const row = await get('SELECT data FROM batches WHERE id = ? AND org_id = ?', [batchId, orgId]);
+    return !row || !isPlanned(JSON.parse(row.data).status);
+  };
+
+  /** True when a started, non-deleted batch other than batchId has an open split in the vessel. */
+  const isVesselOccupied = async (vesselId, batchId, orgId) => !!(await get(
+    `SELECT bl.id FROM batch_locations bl
+     LEFT JOIN batches b ON b.id = json_extract(bl.data, '$.parent_batch_id') AND b.org_id = bl.org_id
+     WHERE bl.org_id = ?
+       AND json_extract(bl.data, '$.vessel_id') = ?
+       AND json_extract(bl.data, '$.parent_batch_id') IS NOT ?
+       AND json_extract(bl.data, '$.deleted_at') IS NULL
+       AND (b.id IS NULL OR (
+         json_extract(b.data, '$.deleted_at') IS NULL
+         AND UPPER(COALESCE(NULLIF(json_extract(b.data, '$.status'), ''), 'PLANNED')) != 'PLANNED'
+       ))
+     LIMIT 1`,
+    [orgId, vesselId, batchId]
+  ));
+
   return async (type, entity, orgId) => {
     if (!entity || !entity.id) return false;
 
@@ -30,6 +56,18 @@ function createValidateEntity(get) {
         if (!entity.name) return false;
         if (entity.milestone_definitions !== undefined) {
           if (!Array.isArray(entity.milestone_definitions)) return false;
+        }
+        // Starting a planned batch: none of its vessels may hold another started batch
+        if (!entity.deleted_at && !isPlanned(entity.status) && !(await isStartedBatch(entity.id, orgId))) {
+          let split = { id: '' };
+          while ((split = await get(
+            `SELECT id, json_extract(data, '$.vessel_id') AS vessel_id FROM batch_locations
+             WHERE org_id = ? AND json_extract(data, '$.parent_batch_id') = ?
+               AND json_extract(data, '$.deleted_at') IS NULL AND id > ? ORDER BY id LIMIT 1`,
+            [orgId, entity.id, split.id]
+          ))) {
+            if (await isVesselOccupied(split.vessel_id, entity.id, orgId)) return VESSEL_IN_USE;
+          }
         }
         break;
       case 'vessel':
@@ -95,16 +133,8 @@ function createValidateEntity(get) {
             if (vesselData.location_id && vesselType === 'SERVING') return false;
           } catch (e) { /* ignore */ }
         }
-        const conflictRow = await get(
-          'SELECT id, data FROM batch_locations WHERE org_id = ? AND json_extract(data, "$.vessel_id") = ? AND json_extract(data, "$.deleted_at") IS NULL AND id != ?',
-          [orgId, entity.vessel_id, entity.id || '']
-        );
-        if (conflictRow) {
-          let conflict;
-          try { conflict = JSON.parse(conflictRow.data); } catch (e) { conflict = null; }
-          if (conflict && conflict.parent_batch_id && conflict.parent_batch_id !== entity.parent_batch_id) return false;
-          if (!conflict || !conflict.parent_batch_id) return false;
-        }
+        if (await isStartedBatch(entity.parent_batch_id, orgId)
+          && await isVesselOccupied(entity.vessel_id, entity.parent_batch_id, orgId)) return VESSEL_IN_USE;
         break;
       case 'batch_volume_adjustment':
         if (!entity.batch_location_id) return false;
@@ -137,13 +167,15 @@ function createValidateEntity(get) {
         if (entity.vendor !== undefined && entity.vendor !== null && typeof entity.vendor !== 'string') return false;
         if (entity.invoice_number !== undefined && entity.invoice_number !== null && typeof entity.invoice_number !== 'string') return false;
         if (entity.qbo_bill_id !== undefined && entity.qbo_bill_id !== null && typeof entity.qbo_bill_id !== 'string') return false;
+        if (entity.qbo_customer_id !== undefined && entity.qbo_customer_id !== null && typeof entity.qbo_customer_id !== 'string') return false;
+        if (entity.qbo_invoice_id !== undefined && entity.qbo_invoice_id !== null && typeof entity.qbo_invoice_id !== 'string') return false;
         const item = await get('SELECT id FROM items WHERE id = ? AND org_id = ?', [entity.item_id, orgId]);
-        if (!item) return false;
+        if (!item) return 'Its item does not exist on the server.';
         const location = await get('SELECT id FROM locations WHERE id = ? AND org_id = ?', [entity.location_id, orgId]);
-        if (!location) return false;
+        if (!location) return 'Its location does not exist on the server.';
         if (entity.batch_id) {
           const batch = await get('SELECT id FROM batches WHERE id = ? AND org_id = ?', [entity.batch_id, orgId]);
-          if (!batch) return false;
+          if (!batch) return 'Its batch does not exist on the server.';
         }
         break;
     }

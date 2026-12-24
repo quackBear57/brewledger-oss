@@ -499,8 +499,9 @@ const loadData = async () => {
       type: 'CONSUME',
       startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
     })
+    const undone = new Set(entries.map(e => e.reversed_of_ledger_id).filter(Boolean))
     recentRemovals.value = entries
-      .filter(e => e.removal_purpose) // Only show classified removals
+      .filter(e => e.removal_purpose && !e.reversed_of_ledger_id && !undone.has(e.id)) // Only show classified removals
       .slice(0, 20)
       .reverse()
   } catch (error) {
@@ -520,6 +521,12 @@ const handleSubmit = async () => {
   if (!taxStatus) {
     const taxFreePurposes = ['export', 'rnd', 'supplies', 'inter_brewery']
     taxStatus = taxFreePurposes.includes(form.removal_purpose) ? 'tax_free' : 'taxable'
+  }
+
+  if (availableQty.value !== null && form.quantity > availableQty.value) {
+    message.value = `Only ${availableQty.value.toFixed(2)} bbl on hand at this location`
+    messageType.value = 'error'
+    return
   }
 
   isSaving.value = true
