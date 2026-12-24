@@ -149,7 +149,7 @@
             </button>
           </div>
 
-          <div class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
+          <div v-if="passwordLogin" class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
             <h3 class="text-xl font-bold text-neutral-900 dark:text-stone-100 mb-6">Password</h3>
             <div class="flex items-center justify-between flex-wrap gap-4">
               <div>
@@ -312,6 +312,7 @@
 
         <!-- User Management -->
         <div v-if="activeTab === 'users'" class="space-y-8">
+          <GroupMappings v-if="ssoName && isAdmin" :sso-name="ssoName" @changed="loadUsers" />
           <div class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
             <h3 class="text-xl font-bold text-neutral-900 dark:text-stone-100 mb-6">User Accounts</h3>
 
@@ -357,7 +358,7 @@
                           type="email"
                           class="w-full min-w-48 px-2 py-1 border border-neutral-300 dark:border-stone-600 rounded bg-white dark:bg-stone-800 text-neutral-900 dark:text-stone-100"
                         />
-                        <span v-else class="text-neutral-600 dark:text-stone-400">{{ user.email }}</span>
+                        <span v-else class="text-neutral-600 dark:text-stone-400">{{ user.email || '—' }}</span>
                       </td>
                       <td class="text-neutral-600 dark:text-stone-400">
                         <select
@@ -371,7 +372,7 @@
                           <option value="user">User</option>
                           <option value="admin">Admin</option>
                         </select>
-                        <template v-else>{{ user.role === 'admin' ? 'Admin' : 'User' }}</template>
+                        <template v-else>{{ user.role === 'admin' ? 'Admin' : 'User' }} <span class="text-xs">(from {{ ssoName || 'sign-in' }} groups)</span></template>
                       </td>
                       <td class="whitespace-nowrap">
                         <template v-if="editingUserId === user.id">
@@ -403,8 +404,8 @@
                           <button
                             type="button"
                             @click="confirmRemoveUser(user)"
-                            :disabled="user.id === session?.userId || !user.addedHere || userActionLoadingId === user.id"
-                            :title="user.id === session?.userId ? 'You cannot remove your own account' : !user.addedHere ? 'Access comes from their sign-in groups' : 'Remove this user'"
+                            :disabled="user.id === session?.userId || userActionLoadingId === user.id"
+                            :title="user.id === session?.userId ? 'You cannot remove your own account' : 'Remove this user'"
                             class="text-sm font-medium text-danger-700 dark:text-danger-300 hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             {{ userActionLoadingId === user.id ? 'Removing…' : 'Remove' }}
@@ -443,11 +444,11 @@
                       <option value="admin">Admin: also manages people, brewery details and billing</option>
                     </select>
                   </div>
-                  <div>
+                  <div v-if="passwordLogin">
                     <label class="block text-sm font-medium text-neutral-700 dark:text-stone-300 mb-1">Temporary password</label>
                     <input v-model="invitePassword" type="password" placeholder="Temporary password" class="w-full px-4 py-2 border border-neutral-300 dark:border-stone-600 rounded-lg bg-white dark:bg-stone-800 text-neutral-900 dark:text-stone-100" />
                   </div>
-                  <div>
+                  <div v-if="passwordLogin">
                     <label class="block text-sm font-medium text-neutral-700 dark:text-stone-300 mb-1">Confirm password</label>
                     <input v-model="inviteConfirmPassword" type="password" placeholder="Confirm password" class="w-full px-4 py-2 border border-neutral-300 dark:border-stone-600 rounded-lg bg-white dark:bg-stone-800 text-neutral-900 dark:text-stone-100" />
                     <p v-if="invitePasswordMismatch" class="mt-1 text-sm text-danger-600 dark:text-danger-400">Passwords do not match</p>
@@ -480,6 +481,7 @@ import { API_BASE_URL, getRuntimeConfig } from '../config'
 import { useSession } from '../composables/useSession'
 import { SyncService } from '../services/SyncService'
 import { AuthService } from '../services/AuthService'
+import GroupMappings from '../components/GroupMappings.vue'
 import { createBrewery } from '../services/BreweryService'
 import { pendingCount, issueCount } from '../composables/useSync'
 import { db, removeSentDatabases } from '../db'
@@ -510,7 +512,9 @@ async function handleLogout() {
 async function signOut({ removeData }) {
   SyncService.stopSyncLoop()
   clearTokenCache()
-  const { breweries, userId } = session.value
+  const { breweries, userId, token } = session.value
+  await axios.post(`${API_BASE_URL}/auth/logout`, {}, { headers: { Authorization: `Bearer ${token}` }, timeout: 5000 }).catch(() => {}) // may be offline
+  sessionStorage.setItem('signedOut', '1')
   await clearSession()
   // Shared tablets: leave nothing behind once everything is on the server
   if (removeData) await db.delete()
@@ -585,6 +589,8 @@ const billingLoading = ref(false)
 const billingConfirmAttempted = ref(false)
 const isPaidSubscriber = computed(() => session.value?.subscriptionStatus === 'active')
 const selfHosted = ref(false)
+const ssoName = ref(null)
+const passwordLogin = ref(true)
 
 // Locations (TTB stage)
 const locationsList = ref([])
@@ -725,7 +731,10 @@ async function confirmBillingSession(sessionId) {
 // Initialize theme and load locations/users when on relevant tab (must be after activeTab is declared)
 onMounted(async () => {
   try {
-    selfHosted.value = (await getRuntimeConfig()).selfHosted === true
+    const config = await getRuntimeConfig()
+    selfHosted.value = config.selfHosted === true
+    ssoName.value = config.ssoName || null
+    passwordLogin.value = config.passwordLogin !== false
     if (selfHosted.value && activeTab.value === 'billing') setActiveTab('general')
   } catch (error) {
     console.error('Failed to load app config', error)

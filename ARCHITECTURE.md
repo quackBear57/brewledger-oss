@@ -62,6 +62,8 @@ Clients that send `lastSyncTimestamp` instead of `cursor` still get the older ti
 
 ## Auth
 
+With `OIDC_*` set, `server/lib/oidc.js` adds sign-in through Authentik: the server exchanges the code (PKCE, state, nonce), maps groups to `memberships` rows with source `sso`, and hands over a normal session through a one-time HttpOnly cookie. Rows with source `manual` are never touched by groups. See [docs/authentik.md](docs/authentik.md).
+
 Register/login → session token stored client-side → `Authorization: Bearer` on API requests. Optional `MASTER_PASSWORD` env for admin testing only (leave unset in production).
 
 ## TTB

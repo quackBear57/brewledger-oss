@@ -57,6 +57,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for a system overview.
 | Document | Description |
 |----------|-------------|
 | [docs/getting-started.md](docs/getting-started.md) | Full local setup and first-login tour |
+| [docs/authentik.md](docs/authentik.md) | Optional sign-in with Authentik, with groups for breweries and roles |
 | [docs/README.md](docs/README.md) | Documentation index |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | High-level system design |
 

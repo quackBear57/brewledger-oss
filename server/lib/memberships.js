@@ -65,9 +65,9 @@ function createMemberships({ run, get, all }) {
       [orgId, userId, source, role, new Date().toISOString()]);
     },
 
-    /** Remove access given by an admin, and sign the person out here if that was all they had. */
-    async removeManual(orgId, userId) {
-      await run("DELETE FROM memberships WHERE org_id = ? AND user_id = ? AND source = 'manual'", [orgId, userId]);
+    /** Remove access from one source, or all of it, and end sessions here if none is left. */
+    async remove(orgId, userId, source = null) {
+      await run('DELETE FROM memberships WHERE org_id = ? AND user_id = ? AND (? IS NULL OR source = ?)', [orgId, userId, source, source]);
       await run(`DELETE FROM sessions WHERE org_id = ? AND user_id = ?
         AND NOT EXISTS (SELECT 1 FROM memberships WHERE org_id = ? AND user_id = ?)`, [orgId, userId, orgId, userId]);
     },
