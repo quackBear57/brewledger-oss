@@ -89,4 +89,24 @@ describe('RecipeForm', () => {
 
     wrapper.unmount()
   })
+
+  it('sorts the ingredients once the addition timing is entered, not while typing', async () => {
+    const wrapper = mount(RecipeForm)
+    await vi.waitFor(() => expect(wrapper.findAll('input[aria-label="Ingredient addition timing"]')).toHaveLength(3))
+    const fields = () => wrapper.findAll('input[aria-label="Ingredient addition timing"]')
+    const timings = () => fields().map(input => input.element.value)
+    expect(timings()).toEqual(['10 min', '60 min', 'Mash'])
+
+    const field = fields()[2]
+    field.element.value = '0'
+    await field.trigger('input')
+    expect(timings()).toEqual(['10 min', '60 min', '0'])
+
+    field.element.value = '05 min'
+    await field.trigger('input')
+    await field.trigger('change')
+    expect(timings()).toEqual(['05 min', '10 min', '60 min'])
+
+    wrapper.unmount()
+  })
 })
