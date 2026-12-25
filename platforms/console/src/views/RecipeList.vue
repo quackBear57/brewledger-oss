@@ -80,6 +80,7 @@
 
 <script setup>
 import { formatAbv } from '../utils/abv'
+import { getIngredientTotals } from '../utils/ingredientTotals'
 import { ref, computed, onMounted, watch } from 'vue'
 import { RecipeRepository } from '../repositories/RecipeRepository'
 import { SyncService } from '../services/SyncService'
@@ -112,7 +113,7 @@ async function loadRecipes() {
     const data = await RecipeRepository.getAll()
     const enriched = await Promise.all(data.map(async r => {
       const items = await RecipeRepository.getItems(r.id)
-      return { ...r, itemCount: items.length }
+      return { ...r, itemCount: getIngredientTotals(items).length }
     }))
     recipes.value = enriched
   } finally {

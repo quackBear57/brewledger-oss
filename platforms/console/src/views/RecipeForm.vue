@@ -176,6 +176,7 @@
 
 <script setup>
 import { calculateAbv } from '../utils/abv'
+import { getIngredientTotals } from '../utils/ingredientTotals'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RecipeRepository } from '../repositories/RecipeRepository'
@@ -210,16 +211,7 @@ const newItem = reactive({
   addition_time: ''
 })
 
-const ingredientTotals = computed(() => {
-  const totals = new Map()
-  for (const item of form.items) {
-    const key = `${item.item_id}::${item.unit || ''}`
-    const total = totals.get(key) || { item_id: item.item_id, unit: item.unit || '', quantity: 0 }
-    total.quantity += Number(item.quantity) || 0
-    totals.set(key, total)
-  }
-  return [...totals.values()]
-})
+const ingredientTotals = computed(() => getIngredientTotals(form.items))
 
 const sortedItems = computed(() => form.items
   .map((item, index) => ({ item, index }))
