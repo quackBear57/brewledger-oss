@@ -19,20 +19,27 @@
     <div v-else class="card overflow-hidden">
       <div class="card-header flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-lg font-bold text-neutral-900 dark:text-neutral-100 heading-refined">Recipes</h2>
-        <input
-          v-model="search"
-          type="text"
-          placeholder="Search recipes..."
-          aria-label="Search recipes"
-          class="input !w-64 max-w-full"
-        />
+        <div class="flex flex-wrap gap-2">
+          <input
+            v-model="search"
+            type="text"
+            placeholder="Search recipes..."
+            aria-label="Search recipes"
+            class="input !w-64 max-w-full"
+          />
+          <select v-if="styles.length" v-model="styleFilter" class="input !w-48 max-w-full" aria-label="Filter by style">
+            <option value="">All styles</option>
+            <option v-for="style in styles" :key="style" :value="style">{{ style }}</option>
+          </select>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="data-table w-full">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Style & targets</th>
+              <th :aria-sort="ariaSort('name')"><button type="button" class="inline-flex items-center gap-1" @click="setSort('name')">Name<span aria-hidden="true">{{ sortIcon('name') }}</span></button></th>
+              <th :aria-sort="ariaSort('style')"><button type="button" class="inline-flex items-center gap-1" @click="setSort('style')">Style<span aria-hidden="true">{{ sortIcon('style') }}</span></button></th>
+              <th :aria-sort="ariaSort('abv')"><button type="button" class="inline-flex items-center gap-1" @click="setSort('abv')">ABV<span aria-hidden="true">{{ sortIcon('abv') }}</span></button></th>
               <th>Description</th>
               <th>Base volume</th>
               <th>Ingredients</th>
@@ -42,12 +49,8 @@
           <tbody>
             <tr v-for="r in sortedRecipes" :key="r.id" class="border-b border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
               <td class="font-semibold text-neutral-900 dark:text-neutral-100">{{ r.name }}</td>
-              <td class="text-neutral-600 dark:text-neutral-400">
-                <div>{{ r.style || r.beer_style || '—' }}</div>
-                <div v-if="r.target_og != null || r.target_fg != null || r.target_abv != null" class="text-xs">
-                  OG {{ r.target_og ?? '—' }} · FG {{ r.target_fg ?? '—' }} · ABV {{ formatAbv(r.target_abv) }}
-                </div>
-              </td>
+              <td class="text-neutral-600 dark:text-neutral-400">{{ styleOf(r) || '—' }}</td>
+              <td class="font-mono text-neutral-600 dark:text-neutral-400">{{ formatAbv(r.target_abv) }}</td>
               <td class="text-neutral-600 dark:text-neutral-400 max-w-xs truncate">{{ r.description || '—' }}</td>
               <td class="text-neutral-600 dark:text-neutral-400">
                 <div v-if="r.base_volume != null && r.base_volume !== ''">Batch: {{ r.base_volume }} {{ r.base_volume_unit || '' }}</div>
@@ -90,23 +93,55 @@ import { useSync } from '../composables/useSync'
 const recipes = ref([])
 const loading = ref(true)
 const search = ref('')
+const styleFilter = ref('')
+const sort = ref({ key: 'name', direction: 1 })
 const showDeleteModal = ref(false)
 const recipeToDelete = ref(null)
 const { syncTrigger } = useSync()
 
+const styleOf = (r) => (r.style || r.beer_style || '').trim()
+
+// One entry per style however it was capitalised
+const styles = computed(() => {
+  const byKey = new Map()
+  for (const style of recipes.value.map(styleOf)) {
+    if (style && !byKey.has(style.toLowerCase())) byKey.set(style.toLowerCase(), style)
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b))
+})
+
 const filteredRecipes = computed(() => {
-  if (!search.value.trim()) return recipes.value
-  const term = search.value.toLowerCase()
-  return recipes.value.filter(r =>
+  const wanted = styleFilter.value.toLowerCase()
+  const inStyle = wanted ? recipes.value.filter(r => styleOf(r).toLowerCase() === wanted) : recipes.value
+  if (!search.value.trim()) return inStyle
+  const term = search.value.trim().toLowerCase()
+  return inStyle.filter(r =>
     (r.name && r.name.toLowerCase().includes(term)) ||
     (r.description && r.description.toLowerCase().includes(term)) ||
     ((r.style || r.beer_style) && (r.style || r.beer_style).toLowerCase().includes(term))
   )
 })
 
-const sortedRecipes = computed(() => {
-  return [...filteredRecipes.value].sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-})
+const byName = (a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true })
+
+/** Recipes without a style or ABV stay at the end in either direction. */
+function compareRecipes(a, b) {
+  const { key, direction } = sort.value
+  if (key === 'name') return direction * byName(a, b)
+  const value = (r) => (key === 'style' ? styleOf(r) : r.target_abv === '' || r.target_abv == null ? null : Number(r.target_abv))
+  const [x, y] = [value(a), value(b)]
+  const [noX, noY] = [x === null || x === '', y === null || y === '']
+  if (noX || noY) return noX - noY || byName(a, b)
+  return direction * (key === 'style' ? x.localeCompare(y) : x - y) || byName(a, b)
+}
+
+const sortedRecipes = computed(() => [...filteredRecipes.value].sort(compareRecipes))
+
+function setSort(key) {
+  sort.value = { key, direction: sort.value.key === key ? -sort.value.direction : 1 }
+}
+const sortIcon = (key) => (sort.value.key !== key ? '' : sort.value.direction === 1 ? '↑' : '↓')
+const ariaSort = (key) => (sort.value.key !== key ? 'none' : sort.value.direction === 1 ? 'ascending' : 'descending')
 
 async function loadRecipes() {
   loading.value = true
