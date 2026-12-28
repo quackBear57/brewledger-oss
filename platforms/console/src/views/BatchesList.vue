@@ -254,7 +254,7 @@ const loadData = async () => {
     productionCompleteBatchIds.value = new Set(completeIds)
 
     const [allVessels, allLocations] = await Promise.all([
-      VesselRepository.getAll(),
+      VesselRepository.getAll({ includeDeleted: true }),
       BatchLocationRepository.getByBatchIds(allBatches.map(b => b.id))
     ])
 
