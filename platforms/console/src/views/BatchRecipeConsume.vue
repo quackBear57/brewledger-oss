@@ -1,7 +1,7 @@
 <template>
   <div class="desktop-container">
     <h1 class="text-3xl font-bold text-neutral-900 dark:text-stone-100 mb-2">Consume Ingredients</h1>
-    <p v-if="recipe" class="text-neutral-600 dark:text-stone-400 mb-6">Recipe: {{ recipe.name }}</p>
+    <p v-if="recipe" class="text-neutral-600 dark:text-stone-400 mb-6">Recipe: {{ recipeLabel(recipe) }}</p>
 
     <div v-if="loading" class="py-12 text-center text-neutral-500 dark:text-stone-400">Loading...</div>
 
@@ -59,6 +59,7 @@ import { LedgerRepository } from '../repositories/LedgerRepository'
 import { SyncService } from '../services/SyncService'
 import { BatchRepository } from '../repositories/BatchRepository'
 import { BatchCostService } from '../services/BatchCostService'
+import { recipeLabel } from '../utils/recipeVersions'
 
 const route = useRoute()
 const router = useRouter()

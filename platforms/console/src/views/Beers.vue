@@ -150,7 +150,7 @@ async function deleteBeer(id) {
   }
 }
 
-/** Ensure every recipe has a corresponding Finished Beer item (create if missing). One beer per recipe, even if names duplicate. */
+/** Ensure every recipe has a corresponding Finished Beer item (create if missing). One beer per recipe, shared by its versions, even if names duplicate. */
 async function ensureBeersFromRecipes() {
   syncingRecipes.value = true
   syncMessage.value = null
@@ -161,7 +161,8 @@ async function ensureBeersFromRecipes() {
 
     let created = 0
     for (const recipe of allRecipes) {
-      if (!recipe.id || byRecipeId.has(recipe.id)) continue
+      if (!recipe.id) continue
+      if ((await RecipeRepository.getFamily(recipe.id)).some(r => byRecipeId.has(r.id))) continue
       const name = (recipe.name && recipe.name.trim()) ? recipe.name.trim() : null
       if (!name) continue
 

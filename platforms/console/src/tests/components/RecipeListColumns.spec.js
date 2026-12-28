@@ -47,4 +47,23 @@ describe('recipe list columns', () => {
     await filter.setValue('IPA')
     expect(names()).toEqual(['Crisp', 'Juicy'])
   })
+
+  it('nests versions under one row and opens them on click or search', async () => {
+    RecipeRepository.getAll.mockResolvedValue([
+      { id: 'a', name: 'Juicy', target_abv: 6, created_at: '2026-01-01' },
+      { id: 'b', name: 'Juicy', family_id: 'a', version_name: 'v0.2', target_abv: 7, created_at: '2026-02-01' }
+    ])
+    wrapper = mount(RecipeList, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+    await flushPromises()
+    expect(names()).toHaveLength(1)
+    expect(wrapper.text()).toContain('2 versions')
+    expect(wrapper.text()).toContain('7.00%')
+    await wrapper.find('tbody button').trigger('click')
+    expect(names().slice(1)).toEqual(['v0.2', 'Original'])
+    await wrapper.findAll('tbody button').find(b => b.text() === 'Delete').trigger('click')
+    expect(wrapper.find('[role=dialog]').text()).toContain('Delete "Juicy · v0.2"? Other versions are kept.')
+    await wrapper.find('tbody button').trigger('click')
+    await wrapper.find('input').setValue('v0.2')
+    expect(names()).toEqual(['Juicy · v0.2'])
+  })
 })

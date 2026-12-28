@@ -39,7 +39,7 @@
           <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-200 mb-2">Recipe (Optional)</label>
           <select v-model="form.recipe_id" class="w-full px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none">
             <option :value="null">-- No Recipe (Manual) --</option>
-            <option v-for="r in recipes" :key="r.id" :value="r.id">{{ r.name }}</option>
+            <option v-for="r in recipes" :key="r.id" :value="r.id">{{ recipeLabel(r) }}</option>
           </select>
           <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-2">Selecting a recipe will prepare the inventory checklist.</p>
           <div v-if="selectedRecipe" class="mt-3 rounded-lg bg-neutral-50 dark:bg-neutral-900/50 p-3 text-sm text-neutral-700 dark:text-neutral-300">
@@ -119,6 +119,7 @@ import { RecipeRepository } from '../repositories/RecipeRepository'
 import { LedgerRepository } from '../repositories/LedgerRepository'
 import { ItemRepository } from '../repositories/ItemRepository'
 import { SyncService } from '../services/SyncService'
+import { groupVersions, recipeLabel } from '../utils/recipeVersions'
 import dayjs from 'dayjs'
 
 const router = useRouter()
@@ -205,7 +206,9 @@ watch(() => form.recipe_id, async (newId) => {
 
 onMounted(async () => {
   vessels.value = await VesselRepository.getAll()
-  recipes.value = await RecipeRepository.getAll()
+  recipes.value = groupVersions(await RecipeRepository.getAll())
+    .sort((a, b) => (a.latest.name || '').localeCompare(b.latest.name || ''))
+    .flatMap(group => group.versions)
   const session = await AuthService.getSession()
   if (session?.orgId) await MilestoneTemplateRepository.ensureDefaultTemplate(session.orgId)
   milestoneTemplates.value = await MilestoneTemplateRepository.getAll()

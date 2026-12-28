@@ -7,7 +7,7 @@
     </nav>
 
     <div class="mb-8">
-      <h1 class="text-3xl font-bold text-neutral-900 dark:text-neutral-100 mb-2 heading-refined">{{ isEdit ? 'Edit recipe' : 'New recipe' }}</h1>
+      <h1 class="text-3xl font-bold text-neutral-900 dark:text-neutral-100 mb-2 heading-refined">{{ isEdit ? 'Edit recipe' : source ? 'New version' : 'New recipe' }}</h1>
     </div>
 
     <form @submit.prevent="save" class="space-y-6">
@@ -15,6 +15,11 @@
         <div>
           <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Name</label>
           <input v-model="form.name" type="text" required class="w-full max-w-md px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. IPA #7" />
+        </div>
+        <div>
+          <label for="recipe-version" class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Version</label>
+          <input id="recipe-version" v-model.trim="form.version_name" type="text" class="w-full max-w-xs px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="Optional, e.g. v0.2" />
+          <p v-if="source" class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Copied from {{ recipeLabel(source) }}, which stays as it is.</p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-md">
@@ -181,6 +186,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { RecipeRepository } from '../repositories/RecipeRepository'
 import { ItemRepository } from '../repositories/ItemRepository'
 import { SyncService } from '../services/SyncService'
+import { familyOf, recipeLabel } from '../utils/recipeVersions'
 
 const route = useRoute()
 const router = useRouter()
@@ -189,8 +195,12 @@ const isEdit = computed(() => !!route.params.id)
 const allItems = ref([])
 const showItemModal = ref(false)
 
+/** The recipe a new version is being made from. */
+const source = ref(null)
+
 const form = reactive({
   name: '',
+  version_name: '',
   base_volume: null,
   base_volume_unit: '',
   pre_boil_volume: null,
@@ -297,10 +307,16 @@ function removeItem(index) {
 onMounted(async () => {
   allItems.value = await ItemRepository.getAll()
 
-  if (isEdit.value) {
-    const recipe = await RecipeRepository.getById(route.params.id)
+  const recipeId = route.params.id || route.query?.from
+  if (recipeId) {
+    const recipe = await RecipeRepository.getById(recipeId)
     if (recipe) {
       form.name = recipe.name ?? ''
+      form.version_name = recipe.version_name ?? ''
+      if (!isEdit.value) {
+        source.value = recipe
+        form.version_name = `v${(await RecipeRepository.getFamily(recipe.id)).length + 1}`
+      }
       form.base_volume = recipe.base_volume ?? null
       form.base_volume_unit = recipe.base_volume_unit ?? ''
       form.pre_boil_volume = recipe.pre_boil_volume ?? null
@@ -330,6 +346,7 @@ async function save() {
     if (isEdit.value) {
       await RecipeRepository.update(route.params.id, {
         name: form.name,
+        version_name: form.version_name,
         base_volume: form.base_volume,
         base_volume_unit: form.base_volume_unit,
         pre_boil_volume: form.pre_boil_volume,
@@ -343,6 +360,8 @@ async function save() {
     } else {
       await RecipeRepository.create({
         name: form.name,
+        version_name: form.version_name,
+        ...(source.value ? { family_id: familyOf(source.value) } : {}),
         base_volume: form.base_volume,
         base_volume_unit: form.base_volume_unit,
         pre_boil_volume: form.pre_boil_volume,
