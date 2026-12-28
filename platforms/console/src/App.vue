@@ -23,7 +23,7 @@
                 <router-link to="/tools/csv-search" class="px-3 py-2 text-sm font-medium rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-amber-700 dark:hover:text-amber-400 transition">CSV Search</router-link>
               </nav>
               <div class="flex items-center gap-2">
-                <router-link to="/" class="hidden xs:inline text-xs font-bold text-stone-600 dark:text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 transition">BrewLedger →</router-link>
+                <router-link :to="session?.token ? '/dashboard' : '/'" class="text-xs sm:text-sm font-bold text-stone-600 dark:text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 transition whitespace-nowrap">← {{ session?.token ? 'Back to console' : 'BrewLedger' }}</router-link>
                 <button
                   @click="toggleTheme"
                   class="p-2 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 transition"
@@ -280,6 +280,7 @@ const navGroups = [
       { name: 'Export', path: '/export', icon: 'ri-file-download-line' },
     ],
   },
+  { label: 'Tools', items: [{ name: 'Tools', path: '/tools', icon: 'ri-calculator-line' }] },
   { label: 'Settings', items: [{ name: 'Settings', path: '/settings', icon: 'ri-settings-3-line' }] },
 ]
 const navItems = navGroups.flatMap((g) => g.items)
