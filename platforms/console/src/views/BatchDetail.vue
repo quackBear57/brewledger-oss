@@ -54,7 +54,7 @@
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target FG</span>{{ recipeDetails.target_fg ?? '—' }}</div>
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Target ABV</span>{{ formatAbv(recipeDetails.target_abv) }}</div>
             </div>
-            <p v-if="recipeDetails.description" class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{{ recipeDetails.description }}</p>
+            <p v-if="recipeDetails.description" class="mt-3 whitespace-pre-wrap text-sm text-neutral-600 dark:text-neutral-400">{{ recipeDetails.description }}</p>
           </div>
           <p v-else class="text-sm text-neutral-500 dark:text-neutral-400">The linked recipe is unavailable.</p>
 
@@ -77,8 +77,8 @@
           </div>
           <div v-if="recipeSteps.length">
             <h3 class="font-semibold text-neutral-800 dark:text-neutral-200 mb-2">Brewing steps</h3>
-            <ol class="list-decimal list-inside space-y-1 text-sm text-neutral-700 dark:text-neutral-300">
-              <li v-for="(step, index) in recipeSteps" :key="index">{{ step }}</li>
+            <ol class="list-decimal pl-6 space-y-2 text-sm text-neutral-700 dark:text-neutral-300">
+              <li v-for="(step, index) in recipeSteps" :key="index" class="whitespace-pre-wrap">{{ step }}</li>
             </ol>
           </div>
         </div>
