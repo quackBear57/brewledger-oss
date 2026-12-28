@@ -59,6 +59,13 @@ export const BatchLocationRepository = {
       .toArray();
   },
 
+  /** Planned and started batches assigned to the vessel. */
+  async getBatchesInVessel(vesselId) {
+    const splits = await this.getByVesselIds([vesselId]);
+    const batches = await db.batches.bulkGet(splits.map((bl) => bl.parent_batch_id));
+    return batches.map((batch) => batch || { name: 'another batch' }).filter((batch) => !batch.deleted_at);
+  },
+
   /** Throws if starting this planned batch would put it in a vessel another started batch occupies. */
   async assertBatchCanStart(batchId) {
     for (const split of await this.getByBatchId(batchId)) {

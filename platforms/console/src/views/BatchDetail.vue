@@ -1237,7 +1237,7 @@ const loadData = async () => {
     batch.value = await migrateBatchIfNeeded(b)
 
     const [vesselsList, locationsList, additionsList, readingsList, itemsList, locsList, catsList, milestonesList] = await Promise.all([
-      VesselRepository.getAll(),
+      VesselRepository.getAll({ includeDeleted: true }),
       BatchLocationRepository.getByBatchId(id),
       BatchAdditionRepository.getByBatchId(id),
       BatchReadingRepository.getByBatchId(id),

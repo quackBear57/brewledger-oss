@@ -135,6 +135,9 @@
                   <button type="button" class="btn btn-secondary btn-sm" @click="openModal(allVessels.find((v) => v.id === row.vesselId))">
                     Edit
                   </button>
+                  <button type="button" class="btn btn-secondary btn-sm text-danger-600 dark:text-danger-400" :aria-label="`Delete ${row.vesselName}`" @click="confirmDelete(row)">
+                    Delete
+                  </button>
                 </div>
               </td>
             </tr>
@@ -191,7 +194,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onActivated, ref } from 'vue';
+import { computed, inject, onMounted, onActivated, ref } from 'vue';
 import dayjs from 'dayjs';
 import { BatchRepository } from '../repositories/BatchRepository';
 import { BatchLocationRepository } from '../repositories/BatchLocationRepository';
@@ -377,6 +380,26 @@ const vesselCards = computed(() => {
     return byType !== 0 ? byType : (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
   });
 });
+
+const modal = inject('modal', null);
+
+const confirmDelete = (row) => {
+  modal.confirm(
+    'Delete vessel',
+    `Delete "${row.vesselName}" and its location? Past records are kept.`,
+    async () => {
+      try {
+        await VesselRepository.delete(row.vesselId);
+        SyncService.sync();
+        await refresh();
+      } catch (e) {
+        modal.alert('Cannot delete this vessel', e.message, 'danger');
+      }
+    },
+    'danger',
+    'Delete vessel'
+  );
+};
 
 const openModal = (vessel = null) => {
   if (vessel) {

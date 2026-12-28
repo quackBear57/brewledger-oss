@@ -72,6 +72,9 @@ function createValidateEntity(get) {
         break;
       case 'vessel':
         if (!entity.name || !entity.type) return false;
+        if (entity.deleted_at) {
+          return await isVesselOccupied(entity.id, null, orgId) ? 'A started batch is in this vessel.' : true;
+        }
         if (entity.location_id != null && entity.location_id !== '') {
           const loc = await get('SELECT id, data FROM locations WHERE id = ? AND org_id = ?', [entity.location_id, orgId]);
           if (!loc) return false;
@@ -130,6 +133,7 @@ function createValidateEntity(get) {
           try {
             const vesselData = JSON.parse(vesselRow.data);
             const vesselType = (vesselData.type || '').toUpperCase();
+            if (vesselData.deleted_at) return 'Its vessel was deleted.';
             if (vesselData.location_id && vesselType === 'SERVING') return false;
           } catch (e) { /* ignore */ }
         }
