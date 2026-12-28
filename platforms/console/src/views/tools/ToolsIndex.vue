@@ -18,6 +18,17 @@
       </router-link>
 
       <router-link
+        to="/tools/abv-calculator"
+        class="block rounded-xl border-2 border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900/80 p-5 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md transition"
+      >
+        <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">ABV Calculator</h2>
+        <p class="text-sm text-slate-600 dark:text-neutral-400">
+          Estimate alcohol by volume and attenuation from gravity readings, in specific gravity or Plato.
+        </p>
+        <span class="inline-block mt-3 text-sm font-semibold text-amber-600 dark:text-amber-400">Use tool →</span>
+      </router-link>
+
+      <router-link
         to="/tools/csv-search"
         class="block rounded-xl border-2 border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900/80 p-5 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md transition"
       >

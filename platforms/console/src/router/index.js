@@ -15,6 +15,7 @@ import MilestoneTemplateForm from '../views/MilestoneTemplateForm.vue'
 import AIAssistant from '../views/AIAssistant.vue'
 import ToolsIndex from '../views/tools/ToolsIndex.vue'
 import BblToCase from '../views/tools/BblToCase.vue'
+import AbvCalculator from '../views/tools/AbvCalculator.vue'
 import CsvSearch from '../views/tools/CsvSearch.vue'
 import Ledger from '../views/Ledger.vue'
 import ParLevels from '../views/ParLevels.vue'
@@ -96,6 +97,7 @@ const router = createRouter({
     { path: '/ai-assistant', component: AIAssistant, meta: { requiresAuth: true, title: 'AI Assistant - BrewLedger' } },
     { path: '/tools', component: ToolsIndex, meta: { requiresAuth: false, isTools: true, title: 'Brewery Tools | BrewLedger' } },
     { path: '/tools/bbl-to-case', component: BblToCase, meta: { requiresAuth: false, isTools: true, title: 'BBL to Case Converter | BrewLedger' } },
+    { path: '/tools/abv-calculator', component: AbvCalculator, meta: { requiresAuth: false, isTools: true, title: 'ABV Calculator | BrewLedger' } },
     { path: '/tools/csv-search', component: CsvSearch, meta: { requiresAuth: false, isTools: true, title: 'CSV Search | BrewLedger' } },
     { path: '/settings', component: Settings, meta: { requiresAuth: true, title: 'Settings - BrewLedger' } },
     { path: '/sync-issues', component: SyncIssues, meta: { requiresAuth: true, title: 'Needs attention - BrewLedger' } },
