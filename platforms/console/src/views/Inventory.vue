@@ -177,7 +177,7 @@
                   <span v-else class="text-neutral-400">-</span>
                 </td>
                 <td>
-                  <span class="px-3 py-1 rounded-full text-sm font-medium" :class="getCategoryClass(item.category)">
+                  <span class="inline-block whitespace-nowrap px-3 py-1 rounded-full text-sm font-medium" :class="getCategoryClass(item.category)">
                     {{ item.category || 'Uncategorized' }}
                   </span>
                 </td>
@@ -204,7 +204,7 @@
                   </span>
                 </td>
                 <td>
-                  <span class="px-3 py-1 rounded-full text-sm font-medium" :class="getStatusClass(item.status)">
+                  <span class="inline-block whitespace-nowrap px-3 py-1 rounded-full text-sm font-medium" :class="getStatusClass(item.status)">
                     {{ item.status }}
                   </span>
                 </td>
@@ -314,7 +314,7 @@
                   <span v-else class="inline-block w-6"></span>
                 </td>
                 <td class="font-medium text-neutral-900 dark:text-stone-100">{{ item.name }}</td>
-                <td><span class="px-3 py-1 rounded-full text-sm font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200">{{ item.category || 'Uncategorized' }}</span></td>
+                <td><span class="inline-block whitespace-nowrap px-3 py-1 rounded-full text-sm font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200">{{ item.category || 'Uncategorized' }}</span></td>
                 <td>{{ item.interval && item.unit ? formatQuantityWithInterval(item.totalOnhand, item.interval, item.unit) : item.totalOnhand }}</td>
                 <td class="text-neutral-600 dark:text-stone-400">{{ item.unit || '-' }}</td>
                 <td class="text-neutral-600 dark:text-stone-400">
