@@ -66,21 +66,7 @@
               </div>
             </div>
           </div>
-          <div v-if="recipeIngredients.length">
-            <h3 class="font-semibold text-neutral-800 dark:text-neutral-200 mb-2">Addition schedule</h3>
-            <div class="space-y-2">
-              <div v-for="(ingredient, index) in recipeIngredients" :key="ingredient.id || index" class="flex justify-between gap-3 text-sm">
-                <span>{{ getRecipeItemName(ingredient.item_id) }}<span v-if="ingredient.addition_time" class="text-neutral-500 dark:text-neutral-400"> · {{ ingredient.addition_time }}</span></span>
-                <span class="font-mono whitespace-nowrap">{{ ingredient.quantity }} {{ ingredient.unit }}</span>
-              </div>
-            </div>
-          </div>
-          <div v-if="recipeSteps.length">
-            <h3 class="font-semibold text-neutral-800 dark:text-neutral-200 mb-2">Brewing steps</h3>
-            <ol class="list-decimal pl-6 space-y-2 text-sm text-neutral-700 dark:text-neutral-300">
-              <li v-for="(step, index) in recipeSteps" :key="index" class="whitespace-pre-wrap">{{ step }}</li>
-            </ol>
-          </div>
+          <BrewDayLog :batch-id="batch.id" :ingredients="scheduledAdditions" :steps="recipeSteps" />
         </div>
       </section>
 
@@ -780,6 +766,7 @@ import { BatchCostService } from '../services/BatchCostService'
 import { getCurrentBeerAtLocation, getBeerItemForServingLocation } from '../services/ServingOccupancyService'
 import { RecipeRepository } from '../repositories/RecipeRepository'
 import ModalDialog from '../components/ModalDialog.vue'
+import BrewDayLog from '../components/BrewDayLog.vue'
 import dayjs from 'dayjs'
 
 const KEG_FORMAT_PRESETS = [
@@ -847,6 +834,7 @@ const recipeIngredientTotals = computed(() => {
   }
   return [...totals.values()]
 })
+const scheduledAdditions = computed(() => recipeIngredients.value.map(i => ({ ...i, name: getRecipeItemName(i.item_id) })))
 const getRecipeItemName = (itemId) => items.value.find(item => item.id === itemId)?.name || 'Unknown ingredient'
 
 // Recipe consumption tracking
