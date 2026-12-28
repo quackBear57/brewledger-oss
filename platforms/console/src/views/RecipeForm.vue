@@ -113,7 +113,7 @@
                 </td>
                 <td><input v-model.number="form.items[entry.index].quantity" type="number" min="0" step="any" class="w-24 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" :aria-label="`Quantity for ${getItemName(form.items[entry.index].item_id)}`" /></td>
                 <td><input v-model="form.items[entry.index].unit" type="text" class="w-20 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient unit" /></td>
-                <td><input v-model="form.items[entry.index].addition_time" type="text" class="w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient addition timing" /></td>
+                <td><input v-model.lazy="form.items[entry.index].addition_time" type="text" class="w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient addition timing" /></td>
                 <td>
                   <button type="button" @click="removeItem(entry.index)" class="p-1 text-danger-600 dark:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded" :aria-label="`Remove ${getItemName(form.items[entry.index].item_id)}`">×</button>
                 </td>
