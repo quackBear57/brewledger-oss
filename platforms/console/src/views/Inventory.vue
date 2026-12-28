@@ -186,7 +186,7 @@
                   <span v-if="item.interval && item.unit">
                     {{ formatQuantityWithInterval(item.totalOnhand, item.interval, item.unit) }}
                   </span>
-                  <span v-else>{{ item.totalOnhand }}</span>
+                  <span v-else>{{ isStockTracked(item) ? item.totalOnhand : '—' }}</span>
                 </td>
                 <td class="text-neutral-600 dark:text-stone-400">{{ item.minQty != null ? item.minQty : '-' }}</td>
                 <td class="text-neutral-600 dark:text-stone-400">
@@ -395,6 +395,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { ItemRepository } from '../repositories/ItemRepository'
+import { isStockTracked } from '../utils/stockTracking'
 import { LocationRepository } from '../repositories/LocationRepository'
 import { LedgerRepository } from '../repositories/LedgerRepository'
 import { ParLevelRepository } from '../repositories/ParLevelRepository'
@@ -453,7 +454,7 @@ const filteredBeerItems = computed(() =>
   filteredItems.value.filter(item => item.category === BEER_CATEGORY_NAME)
 )
 
-const STATUS_ORDER = { 'Low Stock': 0, 'In Stock': 1, 'Out of Stock': 2 }
+const STATUS_ORDER = { 'Low Stock': 0, 'In Stock': 1, 'Out of Stock': 2, 'On Hand': 3 }
 
 const sortedFilteredItems = computed(() => {
   const items = [...filteredIngredientItems.value]
@@ -493,12 +494,15 @@ const loadData = async () => {
   loading.value = true
   error.value = null
   try {
-    const [items, locs, allOnhand, parLevels] = await Promise.all([
+    const [items, locs, allOnhand, allParLevels] = await Promise.all([
       ItemRepository.getAll(),
       LocationRepository.getAll(),
       LedgerRepository.getAllOnhand(),
       ParLevelRepository.getAll()
     ])
+
+    const untracked = new Set(items.filter(i => !isStockTracked(i)).map(i => i.id))
+    const parLevels = allParLevels.filter(p => !untracked.has(p.item_id))
 
     locations.value = locs
     totalItems.value = items.length
@@ -573,7 +577,7 @@ const loadData = async () => {
           totalOnhand: totalQty,
           locationName: location || null,
           minQty: minQty,
-          status: isLowStock ? 'Low Stock' : totalQty > 0 ? 'In Stock' : 'Out of Stock',
+          status: untracked.has(item.id) ? 'On Hand' : isLowStock ? 'Low Stock' : totalQty > 0 ? 'In Stock' : 'Out of Stock',
           locations: locationsList,
           globalPar
         }

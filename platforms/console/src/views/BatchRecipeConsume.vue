@@ -37,6 +37,8 @@
         </div>
       </div>
 
+      <p v-if="alwaysOnHand.length" class="text-sm text-neutral-600 dark:text-stone-400">Always on hand, so not taken from stock: {{ alwaysOnHand.join(', ') }}</p>
+
       <div class="flex justify-end gap-3 pt-4">
         <button type="button" @click="refreshStock" class="px-4 py-2 text-neutral-600 dark:text-stone-300 hover:bg-neutral-100 dark:hover:bg-stone-700 rounded-lg font-medium">Refresh Stock</button>
         <button type="button" @click="skip" class="px-4 py-2 text-neutral-600 dark:text-stone-300 hover:bg-neutral-100 dark:hover:bg-stone-700 rounded-lg font-medium">Skip Consumption</button>
@@ -53,6 +55,7 @@ import { ref, onMounted, computed, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RecipeRepository } from '../repositories/RecipeRepository'
 import { ItemRepository } from '../repositories/ItemRepository'
+import { isStockTracked } from '../utils/stockTracking'
 import { LocationRepository } from '../repositories/LocationRepository'
 import { VesselRepository } from '../repositories/VesselRepository'
 import { LedgerRepository } from '../repositories/LedgerRepository'
@@ -69,6 +72,7 @@ const batch = ref(null)
 const recipe = ref(null)
 const items = ref([])
 const allItems = ref([])
+const alwaysOnHand = ref([])
 const allLocations = ref([])
 const vessels = ref([])
 const onhandCache = ref([])
@@ -103,7 +107,9 @@ const loadData = async () => {
     batch.value = batchData
     recipe.value = recipeData
     const groupedItems = new Map()
-    for (const item of itemsData) {
+    const itemById = new Map(itemsList.map(i => [i.id, i]))
+    alwaysOnHand.value = [...new Set(itemsData.filter(i => !isStockTracked(itemById.get(i.item_id))).map(i => itemById.get(i.item_id).name))]
+    for (const item of itemsData.filter(i => isStockTracked(itemById.get(i.item_id)))) {
       const key = `${item.item_id}::${item.unit || ''}`
       const grouped = groupedItems.get(key) || { ...item, id: key, quantity: 0 }
       grouped.quantity += Number(item.quantity) || 0

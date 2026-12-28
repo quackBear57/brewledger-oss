@@ -161,7 +161,7 @@ onMounted(async () => {
   const [allLocs, allVessels, allItemsRaw, allBatches] = await Promise.all([
     LocationRepository.getAll(),
     VesselRepository.getAll(),
-    ItemRepository.getAll(),
+    ItemRepository.getTracked(),
     BatchRepository.getAll()
   ])
   allLocations.value = allLocs || []

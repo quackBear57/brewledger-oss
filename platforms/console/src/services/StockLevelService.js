@@ -6,7 +6,7 @@ import { ParLevelRepository } from '../repositories/ParLevelRepository'
 /** Items below their par level, largest shortfall first. A par without a location covers all locations. */
 export async function getItemsBelowPar() {
   const [items, locations, pars] = await Promise.all([
-    ItemRepository.getAll(), LocationRepository.getAll(), ParLevelRepository.getAll()
+    ItemRepository.getTracked(), LocationRepository.getAll(), ParLevelRepository.getAll()
   ])
   const itemById = new Map(items.map(i => [i.id, i]))
   const locationById = new Map(locations.filter(l => !l.deleted_at).map(l => [l.id, l]))

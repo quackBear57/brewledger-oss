@@ -36,6 +36,14 @@
           </select>
         </div>
 
+        <label v-if="canSkipStock(form.category)" class="flex items-start gap-3 max-w-md">
+          <input v-model="form.track_stock" type="checkbox" class="mt-1" />
+          <span>
+            <span class="block text-sm font-bold text-neutral-700 dark:text-neutral-300">Keep a stock level</span>
+            <span class="block text-sm text-neutral-600 dark:text-neutral-400">Turn off for things you always have, like water or sugar. Recipes can still use them, but nothing is counted or used up.</span>
+          </span>
+        </label>
+
         <div>
           <label class="block text-sm font-bold text-neutral-700 dark:text-neutral-300 mb-2">Vendor (optional)</label>
           <input v-model="form.vendor" class="w-full max-w-md px-4 py-3 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 outline-none" placeholder="e.g. Crisp, BSG, Muntons" />
@@ -98,6 +106,7 @@ import { LocationRepository } from '../repositories/LocationRepository'
 import { VesselRepository } from '../repositories/VesselRepository'
 import { CategoryRepository } from '../repositories/CategoryRepository'
 import { SyncService } from '../services/SyncService'
+import { canSkipStock } from '../utils/stockTracking'
 
 const route = useRoute()
 const router = useRouter()
@@ -118,7 +127,8 @@ const form = ref({
   default_location_id: null,
   default_unit_cost: 0,
   currency: 'USD',
-  volume_per_unit: null
+  volume_per_unit: null,
+  track_stock: true
 })
 
 const nonServingTankLocationIds = computed(() =>
@@ -154,6 +164,7 @@ onMounted(async () => {
     if (item) {
       form.value = {
         ...item,
+        track_stock: item.track_stock !== false,
         volume_per_unit: item.data?.volume_per_unit ?? null
       }
     }

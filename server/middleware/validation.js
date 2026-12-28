@@ -48,6 +48,7 @@ function createValidateEntity(get) {
         if (entity.default_unit_cost !== undefined && typeof entity.default_unit_cost !== 'number') return false;
         if (entity.default_unit_cost !== undefined && entity.default_unit_cost < 0) return false;
         if (entity.currency !== undefined && typeof entity.currency !== 'string') return false;
+        if (entity.track_stock !== undefined && typeof entity.track_stock !== 'boolean') return false;
         break;
       case 'location':
         if (!entity.name || typeof entity.name !== 'string') return false;

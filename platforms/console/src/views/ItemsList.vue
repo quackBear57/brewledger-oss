@@ -85,7 +85,7 @@
                 </td>
                 <td class="text-neutral-600 dark:text-stone-400 text-sm">{{ item.unit || 'unit' }}</td>
                 <td class="text-right font-medium">{{ formatCostPerUnit(item) }}</td>
-                <td class="text-right font-medium">{{ getOnhand(item.id).toFixed(2) }} {{ item.unit || '' }}</td>
+                <td class="text-right font-medium">{{ isStockTracked(item) ? `${getOnhand(item.id).toFixed(2)} ${item.unit || ''}` : 'Always on hand' }}</td>
                 <td class="text-right font-medium">{{ formatValue(item, getOnhand(item.id)) }}</td>
                 <td>
                   <router-link :to="`/items/${item.id}/edit`" class="btn btn-secondary btn-sm py-1.5 px-2 text-xs">Edit</router-link>
@@ -220,6 +220,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { ItemRepository } from '../repositories/ItemRepository'
+import { isStockTracked } from '../utils/stockTracking'
 import { LedgerRepository } from '../repositories/LedgerRepository'
 import { useSync } from '../composables/useSync'
 
@@ -308,7 +309,7 @@ const getOnhand = (itemId) => onhandMap.value.get(itemId) || 0
 
 const formatValue = (item, qty) => {
   const cost = item.default_unit_cost
-  if (cost == null || Number.isNaN(cost)) return '—'
+  if (!isStockTracked(item) || cost == null || Number.isNaN(cost)) return '—'
   return `$${(cost * qty).toFixed(2)}`
 }
 

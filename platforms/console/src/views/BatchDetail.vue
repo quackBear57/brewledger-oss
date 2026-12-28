@@ -777,6 +777,7 @@ import { BatchVolumeSnapshotRepository } from '../repositories/BatchVolumeSnapsh
 import { BatchLocationTransferRepository } from '../repositories/BatchLocationTransferRepository'
 import { migrateBatchIfNeeded } from '../utils/migrateMilestoneTemplates'
 import { BatchCostService } from '../services/BatchCostService'
+import { isStockTracked } from '../utils/stockTracking'
 import { getCurrentBeerAtLocation, getBeerItemForServingLocation } from '../services/ServingOccupancyService'
 import { RecipeRepository } from '../repositories/RecipeRepository'
 import ModalDialog from '../components/ModalDialog.vue'
@@ -1088,7 +1089,8 @@ const loadRecipeConsumptionStatus = async () => {
   recipeConsumption.value.error = null
 
   try {
-    const recipeItems = await RecipeRepository.getItems(batch.value.recipe_id)
+    const untracked = new Set(items.value.filter(i => !isStockTracked(i)).map(i => i.id))
+    const recipeItems = (await RecipeRepository.getItems(batch.value.recipe_id)).filter(i => !untracked.has(i.item_id))
     
     if (!recipeItems || recipeItems.length === 0) {
       recipeConsumption.value = { hasRecipe: true, totalItems: 0, completedItems: 0, partialItems: 0, itemStatus: [], loading: false, error: null }
@@ -1148,9 +1150,10 @@ const loadRecipeConsumptionStatus = async () => {
 
 const filteredItems = computed(() => {
   if (!forms.addition.event_type) return []
-  if (forms.addition.event_type === 'Any') return items.value
+  const tracked = items.value.filter(isStockTracked)
+  if (forms.addition.event_type === 'Any') return tracked
   const selectedCat = forms.addition.event_type.toLowerCase()
-  return items.value.filter(i => i.category && i.category.toLowerCase() === selectedCat)
+  return tracked.filter(i => i.category && i.category.toLowerCase() === selectedCat)
 })
 
 const isAdditionValid = computed(() => {

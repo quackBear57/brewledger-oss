@@ -59,7 +59,7 @@
               </div>
               <div class="text-right">
                 <div class="font-bold text-sm" :class="item.sufficient ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400'">{{ item.sufficient ? 'Available' : 'Missing' }}</div>
-                <div class="text-xs text-primary-500 dark:text-primary-400">Have: {{ item.onHand }}</div>
+                <div class="text-xs text-primary-500 dark:text-primary-400">{{ item.tracked ? `Have: ${item.onHand}` : 'Always on hand' }}</div>
               </div>
             </div>
           </div>
@@ -118,6 +118,7 @@ import { AllocationRepository } from '../repositories/AllocationRepository'
 import { RecipeRepository } from '../repositories/RecipeRepository'
 import { LedgerRepository } from '../repositories/LedgerRepository'
 import { ItemRepository } from '../repositories/ItemRepository'
+import { isStockTracked } from '../utils/stockTracking'
 import { SyncService } from '../services/SyncService'
 import dayjs from 'dayjs'
 
@@ -195,7 +196,8 @@ watch(() => form.recipe_id, async (newId) => {
         required,
         unit: ri.unit || '',
         onHand,
-        sufficient: onHand >= required
+        tracked: isStockTracked(itemMap.get(ri.item_id)),
+        sufficient: !isStockTracked(itemMap.get(ri.item_id)) || onHand >= required
       }
     })
   } else {
@@ -233,7 +235,7 @@ const save = async () => {
       splits: validSplits.map(s => ({ vessel_id: s.vessel_id, current_volume: Number(s.current_volume) || 0 }))
     })
     if (form.recipe_id && checklist.value.length > 0) {
-      for (const item of checklist.value) {
+      for (const item of checklist.value.filter(i => i.tracked)) {
         await AllocationRepository.allocate(newBatch.id, item.itemId, null, item.required)
       }
     }

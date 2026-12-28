@@ -181,7 +181,7 @@ const locations = computed(() =>
 
 onMounted(async () => {
   const [allItemsRaw, allLocs, allVessels, allOnhand] = await Promise.all([
-    ItemRepository.getAll(),
+    ItemRepository.getTracked(),
     LocationRepository.getAll(),
     VesselRepository.getAll(),
     LedgerRepository.getAllOnhand()

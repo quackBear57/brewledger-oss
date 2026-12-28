@@ -155,7 +155,7 @@ const loadData = async () => {
   error.value = null
   try {
     const [itemsList, locs, parLevelsList, vessels] = await Promise.all([
-      ItemRepository.getAll(),
+      ItemRepository.getTracked(),
       LocationRepository.getAll(),
       ParLevelRepository.getAll(),
       VesselRepository.getAll()

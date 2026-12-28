@@ -317,7 +317,7 @@ const loadData = async () => {
     loadError.value = ''
     const [locs, itemsList, vessels] = await Promise.all([
       LocationRepository.getAll(),
-      ItemRepository.getAll(),
+      ItemRepository.getTracked(),
       VesselRepository.getAll()
     ])
     const tankLocationIds = new Set((vessels || []).filter(v => v.location_id).map(v => v.location_id))
