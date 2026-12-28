@@ -158,6 +158,7 @@ function createTables(localDb) {
       createEntityTable('batch_volume_adjustments');
       createEntityTable('batch_volume_snapshots');
       createEntityTable('batch_location_transfers');
+      createEntityTable('batch_step_logs');
 
       // Ledger
       localDb.run(`CREATE TABLE IF NOT EXISTS ledger_entries (

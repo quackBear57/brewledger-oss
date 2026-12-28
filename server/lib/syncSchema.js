@@ -29,6 +29,7 @@ const SYNC_TABLES = {
   batch_volume_adjustments: 'batch_volume_adjustment',
   batch_volume_snapshots: 'batch_volume_snapshot',
   batch_location_transfers: 'batch_location_transfer',
+  batch_step_logs: 'batch_step_log',
 };
 
 const exec = (db, sql) => new Promise((resolve, reject) => {

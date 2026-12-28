@@ -11,7 +11,8 @@ export const SYNC_TABLES = [
   'items', 'locations', 'batches', 'count_sessions', 'ledger_entries', 'vessels', 'categories',
   'batch_additions', 'batch_readings', 'packaging_runs', 'variance_events', 'par_levels',
   'allocations', 'recipes', 'recipe_items', 'milestone_templates', 'batch_milestones',
-  'batch_locations', 'batch_volume_adjustments', 'batch_volume_snapshots', 'batch_location_transfers'
+  'batch_locations', 'batch_volume_adjustments', 'batch_volume_snapshots', 'batch_location_transfers',
+  'batch_step_logs'
 ];
 
 const LEGACY_NAME = 'BrewsterConsoleDB';
@@ -86,6 +87,10 @@ function createDatabase(name) {
     sync_meta: 'key',
     sync_issues: 'key, table'
   });
+
+  database.version(17).stores({
+    batch_step_logs: 'id, batch_id, org_id, sync_status'
+  }).upgrade((tx) => tx.table('sync_meta').delete('cursor')); // fetch what the previous app version skipped
 
   return database;
 }

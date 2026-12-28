@@ -141,6 +141,11 @@ function createValidateEntity(get) {
         if (await isStartedBatch(entity.parent_batch_id, orgId)
           && await isVesselOccupied(entity.vessel_id, entity.parent_batch_id, orgId)) return VESSEL_IN_USE;
         break;
+      case 'batch_step_log':
+        if (!entity.batch_id || !entity.label || typeof entity.label !== 'string') return false;
+        if (entity.notes != null && typeof entity.notes !== 'string') return false;
+        if (entity.logged_at != null && Number.isNaN(Date.parse(entity.logged_at))) return false;
+        break;
       case 'batch_volume_adjustment':
         if (!entity.batch_location_id) return false;
         if (typeof entity.volume_change !== 'number') return false;
