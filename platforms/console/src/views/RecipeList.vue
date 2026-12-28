@@ -17,13 +17,14 @@
     </div>
 
     <div v-else class="card overflow-hidden">
-      <div class="card-header flex items-center justify-between">
+      <div class="card-header flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-lg font-bold text-neutral-900 dark:text-neutral-100 heading-refined">Recipes</h2>
         <input
           v-model="search"
           type="text"
           placeholder="Search recipes..."
-          class="input w-64 px-4 py-2 text-sm"
+          aria-label="Search recipes"
+          class="input !w-64 max-w-full"
         />
       </div>
       <div class="overflow-x-auto">
