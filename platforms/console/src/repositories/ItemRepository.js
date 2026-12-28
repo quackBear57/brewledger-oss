@@ -4,6 +4,7 @@ import { AuthService } from '../services/AuthService';
 import { canSkipStock, isStockTracked } from '../utils/stockTracking';
 
 import { LedgerRepository } from './LedgerRepository';
+import { RecipeRepository } from './RecipeRepository';
 
 const getContext = async () => {
   const session = await AuthService.getSession();
@@ -186,6 +187,10 @@ export const ItemRepository = {
     if (batch.recipe_id) {
       const byRecipe = beerItems.find(i => i.recipe_id === batch.recipe_id);
       if (byRecipe) return byRecipe;
+      // Versions of a recipe make the same beer
+      const family = new Set((await RecipeRepository.getFamily(batch.recipe_id)).map(r => r.id));
+      const byFamily = beerItems.find(i => family.has(i.recipe_id));
+      if (byFamily) return byFamily;
     }
 
     const batchName = (batch.name != null && String(batch.name).trim()) ? String(batch.name).trim() : null;

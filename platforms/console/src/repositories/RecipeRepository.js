@@ -2,6 +2,7 @@ import { db } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthService } from '../services/AuthService';
 import { toRaw } from 'vue';
+import { familyOf } from '../utils/recipeVersions';
 
 const toPlainSteps = (steps) => Array.isArray(steps)
   ? Array.from(toRaw(steps), step => String(step))
@@ -26,6 +27,14 @@ export const RecipeRepository = {
 
   async getById(id) {
     return await db.recipes.get(id);
+  },
+
+  /** All versions of a recipe, itself included. Deleted ones count: beers and batches may still refer to them. */
+  async getFamily(id) {
+    const recipe = await db.recipes.get(id);
+    if (!recipe) return [];
+    const family = familyOf(recipe);
+    return await db.recipes.filter(r => r.org_id === recipe.org_id && familyOf(r) === family).toArray();
   },
 
   async getItems(recipeId) {

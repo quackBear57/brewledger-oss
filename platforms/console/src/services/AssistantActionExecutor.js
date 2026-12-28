@@ -12,6 +12,7 @@ import { PackagingRunRepository } from '../repositories/PackagingRunRepository';
 import { SyncService } from './SyncService';
 import { VesselRepository } from '../repositories/VesselRepository';
 import { RecipeRepository } from '../repositories/RecipeRepository';
+import { groupVersions, recipeLabel } from '../utils/recipeVersions';
 import { LOCATION_STAGES } from '../repositories/LocationRepository';
 
 /**
@@ -142,13 +143,16 @@ const resolveVessel = async ({ vesselId, vesselName }) => {
   return resolveByName(vessels, vesselName);
 };
 
+/** Newest version first, so a partial name match prefers the latest. */
+const getLabelledRecipes = async () =>
+  groupVersions(await RecipeRepository.getAll()).flatMap(({ versions }) => versions.map(r => ({ ...r, name: recipeLabel(r) })));
+
 const resolveRecipe = async ({ recipeId, recipeName }) => {
   if (recipeId) {
     const byId = await RecipeRepository.getById(recipeId);
     if (byId) return byId;
   }
-  const recipes = await RecipeRepository.getAll();
-  return resolveByName(recipes, recipeName);
+  return resolveByName(await getLabelledRecipes(), recipeName);
 };
 
 const guardSync = async () => {
@@ -506,7 +510,7 @@ export const AssistantActionExecutor = {
     const { recipeId, recipeName, vesselId, vesselName, plannedVolume, batchName } = params;
     const recipe = await resolveRecipe({ recipeId, recipeName });
     if (!recipe && recipeId !== null) {
-      const recipes = await RecipeRepository.getAll();
+      const recipes = await getLabelledRecipes();
       return {
         status: 'need_recipe',
         message: 'Select a recipe to start the batch.',

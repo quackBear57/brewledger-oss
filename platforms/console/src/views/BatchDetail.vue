@@ -46,7 +46,7 @@
         </div>
         <div class="card-body space-y-4">
           <div v-if="recipeDetails">
-            <div class="font-semibold text-neutral-900 dark:text-neutral-100">{{ recipeDetails.name }}</div>
+            <div class="font-semibold text-neutral-900 dark:text-neutral-100">{{ recipeLabel(recipeDetails) }}</div>
             <div class="text-sm text-neutral-600 dark:text-neutral-400">{{ recipeDetails.style || recipeDetails.beer_style || 'Beer style not specified' }}</div>
             <div class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
               <div><span class="block text-xs text-neutral-500 dark:text-neutral-400">Pre-boil</span>{{ batch.pre_boil_volume ?? recipeDetails.pre_boil_volume ?? '—' }} {{ batch.planned_volume_unit || recipeDetails.base_volume_unit || '' }}</div>
@@ -754,6 +754,7 @@
 </template>
 
 <script setup>
+import { recipeLabel } from '../utils/recipeVersions'
 import { formatAbv } from '../utils/abv'
 import { ref, onMounted, onActivated, computed, reactive, watch, inject, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

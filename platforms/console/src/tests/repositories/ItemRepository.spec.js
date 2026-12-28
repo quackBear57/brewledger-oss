@@ -87,4 +87,15 @@ describe('ItemRepository', () => {
       note: 'System: Item Deleted'
     }));
   });
+
+  it('uses one beer for all versions of a recipe', async () => {
+    await db.recipes.bulkAdd([
+      { id: 'v1', name: 'Juicy', org_id: 'test-org' },
+      { id: 'v2', name: 'Juicy', family_id: 'v1', org_id: 'test-org' },
+      { id: 'other', name: 'Porter', org_id: 'test-org' }
+    ]);
+    const beer = await ItemRepository.getOrCreateBeerItemForBatch({ name: 'Batch 1', recipe_id: 'v1' });
+    expect((await ItemRepository.getOrCreateBeerItemForBatch({ name: 'Batch 2', recipe_id: 'v2' })).id).toBe(beer.id);
+    expect((await ItemRepository.getOrCreateBeerItemForBatch({ name: 'Batch 3', recipe_id: 'other' })).id).not.toBe(beer.id);
+  });
 });
