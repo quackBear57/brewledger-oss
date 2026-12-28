@@ -28,6 +28,22 @@ describe('ItemRepository', () => {
     });
   });
 
+  it('leaves items without a stock level out of stock work, but only once they hold none', async () => {
+    const sugar = await ItemRepository.create({ name: 'Sugar', category: 'Other' });
+    await db.onhand_cache.add({ item_id: sugar.id, location_id: 'loc-1', quantity: 2 });
+    await expect(ItemRepository.update(sugar.id, { track_stock: false })).rejects.toThrow('still has stock');
+    await db.onhand_cache.clear();
+    await ItemRepository.update(sugar.id, { track_stock: false });
+    expect(await ItemRepository.getTracked()).toHaveLength(0);
+    expect(await ItemRepository.getAll()).toHaveLength(1);
+  });
+
+  it('always keeps a stock level for beer and packaging', async () => {
+    const keg = await ItemRepository.create({ name: 'Keg', category: 'Packaging', track_stock: false });
+    expect(keg.track_stock).toBe(true);
+    expect((await ItemRepository.update(keg.id, { track_stock: false })).track_stock).toBe(true);
+  });
+
   it('should create and retrieve an item', async () => {
     const item = await ItemRepository.create({ name: 'Malt' });
     

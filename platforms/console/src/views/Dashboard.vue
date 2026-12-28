@@ -606,7 +606,7 @@ const loadData = async () => {
   try {
     // Load items and locations
     const [items, locations, allOnhand, parLevels, batches, vessels] = await Promise.all([
-      ItemRepository.getAll(),
+      ItemRepository.getTracked(),
       LocationRepository.getAll(),
       LedgerRepository.getAllOnhand(),
       ParLevelRepository.getAll(),

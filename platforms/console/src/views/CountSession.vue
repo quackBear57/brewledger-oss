@@ -117,7 +117,7 @@ onMounted(async () => {
   const [location, open, allItems, entries] = await Promise.all([
     LocationRepository.getById(locationId),
     CountSessionRepository.getOpenSession(locationId),
-    ItemRepository.getAll(),
+    ItemRepository.getTracked(),
     LedgerRepository.getEntries({ location_id: locationId })
   ])
   if (!open) return router.replace('/count')

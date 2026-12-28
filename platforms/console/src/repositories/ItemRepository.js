@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthService } from '../services/AuthService';
+import { canSkipStock, isStockTracked } from '../utils/stockTracking';
 
 import { LedgerRepository } from './LedgerRepository';
 
@@ -26,12 +27,18 @@ export const ItemRepository = {
     return await db.items.filter(i => !i.org_id && !i.deleted_at).toArray();
   },
 
+  /** Items with a stock level: the ones that can be received, counted, moved or used up. */
+  async getTracked() {
+    return (await this.getAll()).filter(isStockTracked);
+  },
+
   async getById(id) {
     return await db.items.get(id);
   },
 
   async create(item) {
     const { orgId, now } = await getContext();
+    if (!canSkipStock(item.category)) item = { ...item, track_stock: true };
     const defaultUnitCost = typeof item.default_unit_cost === 'number' ? item.default_unit_cost : 0;
     const currency = item.currency || 'USD';
     const data = { ...(item.data || {}) };
@@ -60,6 +67,13 @@ export const ItemRepository = {
   async update(id, updates) {
     const { now } = await getContext();
     const current = await this.getById(id);
+    if (!canSkipStock(updates.category ?? current?.category)) updates = { ...updates, track_stock: true };
+    if (updates.track_stock === false && isStockTracked(current)) {
+      const stock = await db.onhand_cache.where('item_id').equals(id).toArray();
+      if (stock.some(entry => Math.abs(entry.quantity) > 1e-6)) {
+        throw new Error(`${current.name} still has stock. Count it to zero before turning off its stock level.`);
+      }
+    }
     const data = { ...(current?.data || {}), ...(updates.data || {}) };
     if (updates.volume_per_unit !== undefined) {
       if (updates.volume_per_unit != null && typeof updates.volume_per_unit === 'number' && updates.volume_per_unit > 0) {

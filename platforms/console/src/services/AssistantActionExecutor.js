@@ -31,7 +31,7 @@ const resolveItem = async ({ itemId, itemName }) => {
     const byId = await ItemRepository.getById(itemId);
     if (byId) return byId;
   }
-  const items = await ItemRepository.getAll();
+  const items = await ItemRepository.getTracked();
   return resolveByName(items, itemName);
 };
 
@@ -235,7 +235,7 @@ export const AssistantActionExecutor = {
     const { itemId, itemName, locationId, locationName, minQty, maxQty, scope } = params;
     const item = await resolveItem({ itemId, itemName });
     if (!item) {
-      const items = await ItemRepository.getAll();
+      const items = await ItemRepository.getTracked();
       return { status: 'need_item', message: 'Select an item for par level.', items: mapItems(items) };
     }
 
@@ -270,7 +270,7 @@ export const AssistantActionExecutor = {
     const { itemId, itemName, locationId, locationName, quantity, note, type, category, transactionType } = params;
     const item = await ensureItem({ itemId, itemName, category });
     if (!item) {
-      const items = await ItemRepository.getAll();
+      const items = await ItemRepository.getTracked();
       return { status: 'need_item', message: 'Select an item to adjust.', items: mapItems(items) };
     }
 
@@ -308,7 +308,7 @@ export const AssistantActionExecutor = {
     const { itemId, itemName, fromLocationId, fromLocationName, toLocationId, toLocationName, quantity, note, batchId, batchName } = params;
     const item = await ensureItem({ itemId, itemName });
     if (!item) {
-      const items = await ItemRepository.getAll();
+      const items = await ItemRepository.getTracked();
       return { status: 'need_item', message: 'Select an item to transfer.', items: mapItems(items) };
     }
 
@@ -634,7 +634,7 @@ export const AssistantActionExecutor = {
 
     const item = await ensureItem({ itemId, itemName });
     if (!item) {
-      const items = await ItemRepository.getAll();
+      const items = await ItemRepository.getTracked();
       return { status: 'need_item', message: 'Select an item.', items: mapItems(items) };
     }
 
@@ -667,7 +667,7 @@ export const AssistantActionExecutor = {
     const { itemId, itemName, horizonDays = 30 } = params;
     const item = await resolveItem({ itemId, itemName });
     if (!item) {
-      const items = await ItemRepository.getAll();
+      const items = await ItemRepository.getTracked();
       return { status: 'need_item', message: 'Select an item to forecast.', items: mapItems(items) };
     }
 
