@@ -92,6 +92,9 @@ function createTables(localDb) {
       localDb.run(`ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'`, (err) => {
         if (err && !err.message.includes('duplicate column name')) console.error(err);
       });
+      localDb.run(`ALTER TABLE users ADD COLUMN hidden_pages TEXT`, (err) => {
+        if (err && !err.message.includes('duplicate column name')) console.error(err);
+      });
       localDb.run(`ALTER TABLE users ADD COLUMN deleted INTEGER DEFAULT 0`, (err) => {
         if (err && !err.message.includes('duplicate column name')) console.error(err);
       });

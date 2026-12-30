@@ -116,6 +116,8 @@
             </button>
           </div>
 
+          <MenuPagesCard />
+
           <DeviceStorageCard />
 
           <div class="bg-white dark:bg-stone-800 rounded-xl p-6 border border-neutral-200 dark:border-stone-700">
@@ -474,6 +476,7 @@
 
 <script setup>
 import DeviceStorageCard from '../components/DeviceStorageCard.vue'
+import MenuPagesCard from '../components/MenuPagesCard.vue'
 import { ref, onMounted, computed, watch, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'

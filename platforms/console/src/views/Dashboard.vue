@@ -91,7 +91,7 @@
       </div>
       <div class="card-body flex flex-wrap gap-3">
         <router-link
-          v-for="action in quickActions"
+          v-for="action in visibleQuickActions"
           :key="action.path"
           :to="action.path"
           class="btn btn-secondary text-sm inline-flex items-center gap-2"
@@ -266,7 +266,7 @@
           </div>
         </div>
 
-        <div class="card overflow-hidden">
+        <div v-if="!hiddenPages.includes('/reports')" class="card overflow-hidden">
           <div class="card-header flex items-center justify-between">
             <div>
               <h3 class="text-lg font-bold text-neutral-900 dark:text-stone-100 heading-refined">TTB compliance</h3>
@@ -459,6 +459,7 @@ import { VesselRepository } from '../repositories/VesselRepository'
 import { BatchLocationRepository } from '../repositories/BatchLocationRepository'
 import { ServingReportsService } from '../services/ServingReportsService'
 import { useSync } from '../composables/useSync'
+import { useSession } from '../composables/useSession'
 import { SyncService } from '../services/SyncService'
 import { AuthService } from '../services/AuthService'
 import { getRuntimeConfig } from '../config'
@@ -539,6 +540,8 @@ const quickActions = [
   { label: 'Losses', path: '/losses', icon: 'ri-error-warning-line' },
   { label: 'Ledger', path: '/ledger', icon: 'ri-book-open-line' }
 ]
+const { hiddenPages } = useSession()
+const visibleQuickActions = computed(() => quickActions.filter(action => !hiddenPages.value.includes(action.path)))
 
 const getRangeDates = () => {
   const days = selectedRange.value === '90d' ? 90 : 30

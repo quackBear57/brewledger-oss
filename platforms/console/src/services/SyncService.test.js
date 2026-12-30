@@ -69,6 +69,16 @@ describe('SyncService', () => {
     expect((await db.vessels.get(vessel.id)).sync_status).toBe('synced')
   })
 
+  it('does not undo a setting changed while the request was in flight', async () => {
+    axios.post.mockImplementationOnce(async () => {
+      localStorage.setItem('hiddenPages', '["/count"]')
+      return respond({ orgStatus: { maxLocations: 7 } })
+    })
+    await SyncService.sync()
+    expect(localStorage.getItem('hiddenPages')).toBe('["/count"]')
+    expect(localStorage.getItem('maxLocations')).toBe('7')
+  })
+
   it('leaves everything unsent when the network fails', async () => {
     const vessel = await newVessel()
     axios.post.mockRejectedValueOnce(new Error('Network Error'))

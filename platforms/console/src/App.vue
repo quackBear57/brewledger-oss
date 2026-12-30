@@ -92,7 +92,7 @@
 
           <!-- Navigation (grouped) -->
           <nav class="console-sidebar-nav flex-1">
-            <div v-for="group in navGroups" :key="group.label" class="console-sidebar-group">
+            <div v-for="group in visibleNavGroups" :key="group.label" class="console-sidebar-group">
               <h3 class="console-sidebar-group-title">{{ group.label }}</h3>
               <ul class="console-sidebar-list">
                 <li v-for="item in group.items" :key="item.path">
@@ -287,7 +287,6 @@ const navGroups = [
   { label: 'Settings', items: [{ name: 'Settings', path: '/settings', icon: 'ri-settings-3-line' }] },
 ]
 const navItems = navGroups.flatMap((g) => g.items)
-const bottomNav = ['/dashboard', '/receive', '/consume', '/count', '/batches'].map((path) => navItems.find((i) => i.path === path))
 const menuOpen = ref(false)
 
 function isNavItemActive(item) {
@@ -298,7 +297,14 @@ function isNavItemActive(item) {
 }
 
 // Session management
-const { session, refreshSession } = useSession()
+const { session, refreshSession, hiddenPages } = useSession()
+const isShown = (item) => !hiddenPages.value.includes(item.path)
+const visibleNavGroups = computed(() => navGroups
+  .map((group) => ({ ...group, items: group.items.filter(isShown) }))
+  .filter((group) => group.items.length))
+const bottomNav = computed(() => ['/dashboard', '/receive', '/consume', '/count', '/batches']
+  .map((path) => navItems.find((i) => i.path === path))
+  .filter(isShown))
 const orgId = computed(() => session.value?.orgId)
 const userId = computed(() => session.value?.userId)
 const tutorial = useTutorial(orgId, userId)

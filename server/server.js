@@ -719,6 +719,7 @@ function createApp(config = {}) {
   /** What the app needs to know about a signed-in user and their brewery. */
   const describeSession = async (user, orgId) => {
     const org = await get('SELECT name, max_locations, trial_ends_at, subscription_plan, subscription_status FROM orgs WHERE id = ?', [orgId]);
+    const { hidden_pages } = await get('SELECT hidden_pages FROM users WHERE id = ?', [user.id]);
     return {
       orgId,
       userId: user.id,
@@ -726,6 +727,7 @@ function createApp(config = {}) {
       userName: user.name || '',
       role: await memberships.roleIn(orgId, user.id),
       breweries: await memberships.breweriesOf(user.id),
+      hiddenPages: JSON.parse(hidden_pages || '[]'),
       maxLocations: org != null && org.max_locations != null ? org.max_locations : 100,
       trialEndsAt: org ? org.trial_ends_at : null,
       subscriptionPlan: org ? org.subscription_plan : 'subscription',
@@ -738,6 +740,21 @@ function createApp(config = {}) {
       const user = await get('SELECT * FROM users WHERE id = ?', [req.user.userId]);
       if (!user) return res.status(401).json({ error: 'Invalid or expired token' });
       res.json(await describeSession(user, req.user.orgId));
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
+  /** Pages the signed-in user leaves out of their menu, in every brewery and on every device. */
+  app.put('/api/session/hidden-pages', authMiddleware, async (req, res) => {
+    const { hiddenPages } = req.body || {};
+    if (!Array.isArray(hiddenPages) || hiddenPages.length > 50 || !hiddenPages.every(p => typeof p === 'string' && /^\/[a-z-]{1,40}$/.test(p))) {
+      return res.status(400).json({ error: 'Invalid list of pages' });
+    }
+    try {
+      await run('UPDATE users SET hidden_pages = ? WHERE id = ?', [JSON.stringify([...new Set(hiddenPages)]), req.user.userId]);
+      res.json({ success: true });
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: 'Server error' });
