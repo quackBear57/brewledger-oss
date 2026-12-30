@@ -21,6 +21,7 @@
                 <router-link to="/tools" class="px-3 py-2 text-sm font-medium rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-amber-700 dark:hover:text-amber-400 transition">All tools</router-link>
                 <router-link to="/tools/bbl-to-case" class="px-3 py-2 text-sm font-medium rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-amber-700 dark:hover:text-amber-400 transition">BBL to Case</router-link>
                 <router-link to="/tools/abv-calculator" class="px-3 py-2 text-sm font-medium rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-amber-700 dark:hover:text-amber-400 transition">ABV</router-link>
+                <router-link to="/tools/mash-water" class="px-3 py-2 text-sm font-medium rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-amber-700 dark:hover:text-amber-400 transition">Mash water</router-link>
                 <router-link to="/tools/csv-search" class="px-3 py-2 text-sm font-medium rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-amber-700 dark:hover:text-amber-400 transition">CSV Search</router-link>
               </nav>
               <div class="flex items-center gap-2">
@@ -41,6 +42,8 @@
               <router-link to="/tools/bbl-to-case" class="px-2 py-1.5 text-xs font-medium rounded text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800">BBL to Case</router-link>
               <span class="text-stone-300 dark:text-stone-600">·</span>
               <router-link to="/tools/abv-calculator" class="px-2 py-1.5 text-xs font-medium rounded text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800">ABV</router-link>
+              <span class="text-stone-300 dark:text-stone-600">·</span>
+              <router-link to="/tools/mash-water" class="px-2 py-1.5 text-xs font-medium rounded text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800">Mash water</router-link>
               <span class="text-stone-300 dark:text-stone-600">·</span>
               <router-link to="/tools/csv-search" class="px-2 py-1.5 text-xs font-medium rounded text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800">CSV Search</router-link>
             </div>
