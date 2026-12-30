@@ -93,6 +93,12 @@ describe('RecipeRepository', () => {
     expect(deletedItem.deleted_at).toBeDefined();
   });
 
+  it('returns ingredients by addition time, those without one last', async () => {
+    const { recipe } = await RecipeRepository.create({ name: 'IPA' }, ['Mash', '', '10 min', 'dry hop', '5 min']
+      .map(addition_time => ({ item_id: 'x', quantity: 1, unit: 'g', addition_time })));
+    expect((await RecipeRepository.getItems(recipe.id)).map(i => i.addition_time)).toEqual(['5 min', '10 min', 'dry hop', 'Mash', '']);
+  });
+
   it('should persist reactive recipe steps as plain data', async () => {
     const { recipe } = await RecipeRepository.create({ name: 'Pale Ale' }, []);
     const steps = reactive(['Mash', 'Boil']);

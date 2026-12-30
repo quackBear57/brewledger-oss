@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AuthService } from '../services/AuthService';
 import { toRaw } from 'vue';
 import { familyOf } from '../utils/recipeVersions';
+import { sortIngredients } from '../utils/ingredientOrder';
 
 const toPlainSteps = (steps) => Array.isArray(steps)
   ? Array.from(toRaw(steps), step => String(step))
@@ -37,13 +38,14 @@ export const RecipeRepository = {
     return await db.recipes.filter(r => r.org_id === recipe.org_id && familyOf(r) === family).toArray();
   },
 
+  /** In the order the recipe shows them. */
   async getItems(recipeId) {
     const { orgId } = await getContext();
     if (orgId) {
-      return await db.recipe_items
+      return sortIngredients(await db.recipe_items
         .where('recipe_id').equals(recipeId)
         .filter(ri => !ri.deleted_at && ri.org_id === orgId)
-        .toArray();
+        .toArray());
     }
     return [];
   },
