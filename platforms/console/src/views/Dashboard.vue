@@ -22,38 +22,6 @@
       <button type="button" @click="loadData" class="btn btn-primary text-sm shrink-0">Retry</button>
     </div>
 
-    <!-- Prominent tour banner: new-user CTA, permanently dismissible -->
-    <div
-      v-if="showTourBanner"
-      class="mb-6 rounded-xl border-2 border-primary-200 dark:border-primary-700 bg-primary-50 dark:bg-primary-950/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
-    >
-      <div class="flex items-center gap-4 flex-1 min-w-0">
-        <div class="w-12 h-12 rounded-xl bg-primary-200 dark:bg-primary-800 flex items-center justify-center shrink-0">
-          <i class="ri-guide-line text-2xl text-primary-600 dark:text-primary-300" aria-hidden="true"></i>
-        </div>
-        <div class="min-w-0">
-          <p class="font-bold text-primary-900 dark:text-primary-100 text-base">New here? Take a quick tour to learn the basics</p>
-          <p class="text-sm text-primary-700 dark:text-primary-300 mt-0.5">See locations, inventory, batches, and TTB in a few steps.</p>
-        </div>
-      </div>
-      <div class="flex items-center gap-3 shrink-0">
-        <button
-          type="button"
-          class="btn btn-primary text-sm font-semibold px-5 py-2.5"
-          @click="tutorial.reset(); tutorial.start()"
-        >
-          Take the tour
-        </button>
-        <button
-          type="button"
-          class="text-xs text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200 hover:underline"
-          @click="dismissBanner"
-        >
-          Don't show again
-        </button>
-      </div>
-    </div>
-
     <!-- Trial banner: X days remaining – clickable, goes to Settings → Billing -->
     <router-link
       v-if="!selfHosted && trialDaysRemaining !== null && trialDaysRemaining >= 0 && isTrialing"
@@ -74,20 +42,9 @@
 
     <!-- Quick Actions -->
     <div class="card mb-6">
-      <div class="card-header flex items-center justify-between gap-4">
-        <div>
-          <h3 class="text-lg font-bold text-neutral-900 dark:text-stone-100 heading-refined">Quick actions</h3>
-          <p class="text-xs text-neutral-500 dark:text-stone-400 mt-0.5">Jump to common workflows</p>
-        </div>
-        <button
-          v-if="tutorial && !tutorial.isActive?.value"
-          type="button"
-          class="btn btn-primary text-sm font-semibold inline-flex items-center gap-2"
-          @click="tutorial.reset(); tutorial.start()"
-        >
-          <i class="ri-guide-line" aria-hidden="true"></i>
-          Take the tour
-        </button>
+      <div class="card-header">
+        <h3 class="text-lg font-bold text-neutral-900 dark:text-stone-100 heading-refined">Quick actions</h3>
+        <p class="text-xs text-neutral-500 dark:text-stone-400 mt-0.5">Jump to common workflows</p>
       </div>
       <div class="card-body flex flex-wrap gap-3">
         <router-link
@@ -446,9 +403,7 @@
 
 <script setup>
 import { isPlannedBatch } from '../utils/batchStatus'
-import { ref, onMounted, onUnmounted, watch, computed, inject } from 'vue'
-
-const tutorial = inject('tutorial', null)
+import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import { ItemRepository } from '../repositories/ItemRepository'
 import { LocationRepository } from '../repositories/LocationRepository'
 import { LedgerRepository } from '../repositories/LedgerRepository'
@@ -483,35 +438,6 @@ const servingSource = ref(null)
 const servingLoading = ref(false)
 const servingError = ref(null)
 const recentEntries = ref([])
-const bannerDismissed = ref(false)
-
-const BANNER_DISMISSED_KEY_PREFIX = 'tutorial_tour_banner_dismissed_'
-
-function isBannerDismissed() {
-  const s = session.value
-  if (!s?.orgId || !s?.userId) return false
-  try {
-    return localStorage.getItem(`${BANNER_DISMISSED_KEY_PREFIX}${s.orgId}_${s.userId}`) === '1'
-  } catch {
-    return false
-  }
-}
-
-function dismissBanner() {
-  const s = session.value
-  if (!s?.orgId || !s?.userId) return
-  try {
-    localStorage.setItem(`${BANNER_DISMISSED_KEY_PREFIX}${s.orgId}_${s.userId}`, '1')
-  } catch (e) {
-    console.warn('Tour banner dismiss save failed', e)
-  }
-  bannerDismissed.value = true
-}
-
-const showTourBanner = computed(() => {
-  return tutorial && !tutorial.isActive?.value && !bannerDismissed.value
-})
-
 const currentPeriodLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(new Date())
 const currentMonthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
 const currentMonthEnd = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)
