@@ -65,13 +65,14 @@ export const RecipeRepository = {
       version: 1
     };
 
-    const newItems = items.map(item => ({
+    const newItems = items.map((item, position) => ({
       id: uuidv4(),
       recipe_id: recipeId,
       item_id: item.item_id,
       quantity: parseFloat(item.quantity),
       unit: item.unit,
       addition_time: item.addition_time || '',
+      position,
       org_id: orgId,
       created_at: now,
       updated_at: now,
@@ -114,13 +115,14 @@ export const RecipeRepository = {
       }
     }));
 
-    const newItems = items.map(item => ({
+    const newItems = items.map((item, position) => ({
       id: uuidv4(),
       recipe_id: id,
       item_id: item.item_id,
       quantity: parseFloat(item.quantity),
       unit: item.unit,
       addition_time: item.addition_time || '',
+      position,
       org_id: orgId,
       created_at: now,
       updated_at: now,
