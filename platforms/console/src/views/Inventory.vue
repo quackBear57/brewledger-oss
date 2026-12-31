@@ -51,7 +51,7 @@
       <div class="card-header flex items-center justify-between gap-4">
         <div>
           <h3 class="text-lg font-bold text-neutral-900 dark:text-stone-100 heading-refined">Inventory Items</h3>
-          <p class="text-xs text-neutral-500 dark:text-stone-400 mt-0.5">Click any column header to sort.</p>
+          <p class="text-xs text-neutral-500 dark:text-stone-400 mt-0.5">Click a column header to sort, or a row to see its locations.</p>
         </div>
         <div class="flex items-center gap-3">
           <div class="relative">
@@ -74,18 +74,10 @@
         <table class="data-table w-full">
           <thead>
             <tr>
-              <th class="w-10"></th>
-              <th class="w-12">ID</th>
               <th>
                 <button type="button" @click="setSort('name')" class="sortable-th">
                   Item Name
                   <span v-if="sortKey === 'name'" class="sort-icon">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
-                </button>
-              </th>
-              <th>
-                <button type="button" @click="setSort('type_class')" class="sortable-th">
-                  Type
-                  <span v-if="sortKey === 'type_class'" class="sort-icon">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
                 </button>
               </th>
               <th>
@@ -140,41 +132,30 @@
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td colspan="12" class="text-center py-6 text-neutral-500 dark:text-stone-400">Loading...</td>
+              <td colspan="9" class="text-center py-6 text-neutral-500 dark:text-stone-400">Loading...</td>
             </tr>
             <tr v-else-if="sortedFilteredItems.length === 0">
-              <td colspan="12" class="text-center py-6 text-neutral-500 dark:text-stone-400">No items found</td>
+              <td colspan="9" class="text-center py-6 text-neutral-500 dark:text-stone-400">No items found</td>
             </tr>
             <template v-else v-for="item in sortedFilteredItems" :key="item.id">
               <tr
                 class="border-b border-neutral-200 dark:border-stone-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
-                :class="{ 'bg-neutral-50/50 dark:bg-stone-800/30': expandedItems.has(item.id) }"
+                :class="{ 'bg-neutral-50/50 dark:bg-stone-800/30': expandedItems.has(item.id), 'cursor-pointer': canExpand(item) }"
+                @click="canExpand(item) && toggleExpanded(item.id)"
               >
-                <td class="w-10">
-                  <button
-                    v-if="item.locations.length > 0 || item.globalPar"
-                    type="button"
-                    @click="toggleExpanded(item.id)"
-                    class="p-1 rounded text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-stone-700"
-                    :aria-expanded="expandedItems.has(item.id)"
-                  >
-                    <span v-if="expandedItems.has(item.id)">▼</span>
-                    <span v-else>▶</span>
-                  </button>
-                  <span v-else class="inline-block w-6"></span>
-                </td>
-                <td class="font-mono text-sm text-neutral-500 dark:text-stone-400">{{ item.id.substring(0, 8) }}...</td>
                 <td class="font-medium text-neutral-900 dark:text-stone-100">
                   <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      class="p-1 text-neutral-500"
+                      :class="{ invisible: !canExpand(item) }"
+                      :aria-expanded="expandedItems.has(item.id)"
+                      :aria-label="`Stock details for ${item.name}`"
+                      @click.stop="toggleExpanded(item.id)"
+                    >{{ expandedItems.has(item.id) ? '▼' : '▶' }}</button>
                     {{ item.name }}
                     <span v-if="item.template_id" class="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-xs rounded">Template</span>
                   </div>
-                </td>
-                <td>
-                  <span v-if="item.type_class" class="px-2 py-1 rounded text-xs font-medium bg-slate-100 dark:bg-slate-900/30 text-slate-700 dark:text-slate-300">
-                    {{ item.type_class }}
-                  </span>
-                  <span v-else class="text-neutral-400">-</span>
                 </td>
                 <td>
                   <span class="inline-block whitespace-nowrap px-3 py-1 rounded-full text-sm font-medium" :class="getCategoryClass(item.category)">
@@ -211,7 +192,7 @@
               </tr>
               <!-- Expanded row: locations + global par -->
               <tr v-if="expandedItems.has(item.id)" class="bg-neutral-50 dark:bg-stone-800/50 border-b border-neutral-200 dark:border-stone-700">
-                <td colspan="12" class="p-0">
+                <td colspan="9" class="p-0">
                   <div class="px-6 py-4 pl-14">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                       <!-- Global par -->
@@ -286,7 +267,6 @@
         <table class="data-table w-full">
           <thead>
             <tr>
-              <th class="w-10"></th>
               <th>Item Name</th>
               <th>Category</th>
               <th>Current Stock</th>
@@ -298,22 +278,22 @@
             <template v-for="item in filteredBeerItems" :key="item.id">
               <tr
                 class="border-b border-neutral-200 dark:border-stone-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
-                :class="{ 'bg-neutral-50/50 dark:bg-stone-800/30': expandedItems.has(item.id) }"
+                :class="{ 'bg-neutral-50/50 dark:bg-stone-800/30': expandedItems.has(item.id), 'cursor-pointer': canExpand(item) }"
+                @click="canExpand(item) && toggleExpanded(item.id)"
               >
-                <td class="w-10">
-                  <button
-                    v-if="(item.locations?.length || 0) > 0 || item.globalPar"
-                    type="button"
-                    @click="toggleExpanded(item.id)"
-                    class="p-1 rounded text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-stone-700"
-                    :aria-expanded="expandedItems.has(item.id)"
-                  >
-                    <span v-if="expandedItems.has(item.id)">▼</span>
-                    <span v-else>▶</span>
-                  </button>
-                  <span v-else class="inline-block w-6"></span>
+                <td class="font-medium text-neutral-900 dark:text-stone-100">
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      class="p-1 text-neutral-500"
+                      :class="{ invisible: !canExpand(item) }"
+                      :aria-expanded="expandedItems.has(item.id)"
+                      :aria-label="`Stock details for ${item.name}`"
+                      @click.stop="toggleExpanded(item.id)"
+                    >{{ expandedItems.has(item.id) ? '▼' : '▶' }}</button>
+                    {{ item.name }}
+                  </div>
                 </td>
-                <td class="font-medium text-neutral-900 dark:text-stone-100">{{ item.name }}</td>
                 <td><span class="inline-block whitespace-nowrap px-3 py-1 rounded-full text-sm font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200">{{ item.category || 'Uncategorized' }}</span></td>
                 <td>{{ item.interval && item.unit ? formatQuantityWithInterval(item.totalOnhand, item.interval, item.unit) : item.totalOnhand }}</td>
                 <td class="text-neutral-600 dark:text-stone-400">{{ item.unit || '-' }}</td>
@@ -327,7 +307,7 @@
               </tr>
               <!-- Expanded row: stock by location (same as ingredients) -->
               <tr v-if="expandedItems.has(item.id)" class="bg-neutral-50 dark:bg-stone-800/50 border-b border-neutral-200 dark:border-stone-700">
-                <td colspan="6" class="p-0">
+                <td colspan="5" class="p-0">
                   <div class="px-6 py-4 pl-14">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                       <!-- Global par -->
@@ -414,6 +394,7 @@ const totalLocations = ref(0)
 const lowStockCount = ref(0)
 const error = ref(null)
 const expandedItems = ref(new Set())
+const canExpand = (item) => item.locations?.length > 0 || !!item.globalPar
 const sortKey = ref('status')
 const sortDirection = ref('asc')
 const { syncTrigger } = useSync()
@@ -441,7 +422,6 @@ const filteredItems = computed(() => {
   return inventoryItems.value.filter(item => 
     item.name.toLowerCase().includes(query) ||
     (item.category && item.category.toLowerCase().includes(query)) ||
-    (item.type_class && item.type_class.toLowerCase().includes(query)) ||
     (item.vendor && item.vendor.toLowerCase().includes(query)) ||
     (item.locationName && item.locationName.toLowerCase().includes(query))
   )
