@@ -29,6 +29,17 @@
       </router-link>
 
       <router-link
+        to="/tools/mash-water"
+        class="block rounded-xl border-2 border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900/80 p-5 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md transition"
+      >
+        <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">Mash Water Calculator</h2>
+        <p class="text-sm text-slate-600 dark:text-neutral-400">
+          Strike water volume and temperature from grain weight, grain temperature and target mash temperature.
+        </p>
+        <span class="inline-block mt-3 text-sm font-semibold text-amber-600 dark:text-amber-400">Use tool →</span>
+      </router-link>
+
+      <router-link
         to="/tools/csv-search"
         class="block rounded-xl border-2 border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900/80 p-5 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md transition"
       >

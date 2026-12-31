@@ -48,7 +48,7 @@ export default defineConfig({
     }),
     prerender({
       staticDir: path.join(__dirname, 'dist'),
-      routes: ['/tools', '/tools/bbl-to-case', '/tools/abv-calculator', '/tools/csv-search'],
+      routes: ['/tools', '/tools/bbl-to-case', '/tools/abv-calculator', '/tools/mash-water', '/tools/csv-search'],
       renderer: new prerender.PuppeteerRenderer({
         renderAfterTime: 10000,
         headless: true,
