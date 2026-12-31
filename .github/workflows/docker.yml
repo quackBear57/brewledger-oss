@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [master, dev]
 
+# Newer pushes replace older runs. Side by side, an older build could finish last and take `latest`.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
