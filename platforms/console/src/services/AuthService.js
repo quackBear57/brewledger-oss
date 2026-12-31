@@ -3,6 +3,9 @@ import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
 
+/** Changes whenever a save of the hidden pages starts or ends. */
+let hiddenPagesSaves = 0;
+
 export const AuthService = {
   async getSession() {
     const token = localStorage.getItem('token');
@@ -19,6 +22,7 @@ export const AuthService = {
         userName: localStorage.getItem('userName'),
         role: localStorage.getItem('userRole'),
         breweries: JSON.parse(localStorage.getItem('breweries') || '[]'),
+        hiddenPages: JSON.parse(localStorage.getItem('hiddenPages') || '[]'),
         lastSyncTimestamp: localStorage.getItem('lastSyncTimestamp'),
         trialEndsAt: localStorage.getItem('trialEndsAt'),
         subscriptionPlan: localStorage.getItem('subscriptionPlan'),
@@ -37,14 +41,29 @@ export const AuthService = {
   async checkAuth() {
     const token = localStorage.getItem('token');
     if (!token) return;
+    const saves = hiddenPagesSaves;
     try {
       const { data } = await axios.get(`${API_BASE_URL}/session`, {
         headers: { Authorization: `Bearer ${token}` },
         timeout: 10000
       });
+      if (saves !== hiddenPagesSaves) delete data.hiddenPages; // read before the latest choice was saved
       if (localStorage.getItem('token') === token) await this.setSession({ ...data, token });
     } catch (e) {
       if (e.response?.status === 401) await this.endSession(token);
+    }
+  },
+
+  async saveHiddenPages(hiddenPages) {
+    hiddenPagesSaves++;
+    try {
+      await axios.put(`${API_BASE_URL}/session/hidden-pages`, { hiddenPages }, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        timeout: 10000
+      });
+      localStorage.setItem('hiddenPages', JSON.stringify(hiddenPages));
+    } finally {
+      hiddenPagesSaves++;
     }
   },
 
@@ -60,6 +79,8 @@ export const AuthService = {
     localStorage.setItem('orgId', session.orgId);
     localStorage.setItem('userId', session.userId);
     localStorage.setItem('orgName', session.orgName);
+    // Before the wait below, so a choice saved during it is not overwritten
+    if (session.hiddenPages) localStorage.setItem('hiddenPages', JSON.stringify(session.hiddenPages));
     // Finish creating it before moving on; see onDevice in db.js
     await openDatabaseFor(session.orgId, session.userId).open();
     if (session.maxLocations) localStorage.setItem('maxLocations', session.maxLocations);
@@ -84,6 +105,7 @@ export const AuthService = {
     localStorage.removeItem('userName');
     localStorage.removeItem('userRole');
     localStorage.removeItem('breweries');
+    localStorage.removeItem('hiddenPages');
     localStorage.removeItem('lastSyncTimestamp');
     localStorage.removeItem('trialEndsAt');
     localStorage.removeItem('subscriptionPlan');

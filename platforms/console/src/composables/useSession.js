@@ -35,6 +35,9 @@ const isAdmin = computed(() => {
   return session.value && session.value.role === 'admin';
 });
 
+/** Paths this person leaves out of their menu. */
+const hiddenPages = computed(() => session.value?.hiddenPages || []);
+
 // Check if user is logged in
 const isLoggedIn = computed(() => {
   return !!session.value;
@@ -53,6 +56,7 @@ export function useSession() {
     setSession,
     clearSession,
     isAdmin,
+    hiddenPages,
     isLoggedIn
   };
 }

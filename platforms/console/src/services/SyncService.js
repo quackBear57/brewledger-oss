@@ -197,8 +197,9 @@ export const SyncService = {
 
       const { orgStatus } = response;
       if (orgStatus && localStorage.getItem('token') === session.token) {
-        const { setSession } = useSession();
-        await setSession({ ...session, ...orgStatus });
+        // Not the copy from the start of this sync: settings may have been changed since
+        await AuthService.setSession({ ...(await AuthService.getSession()), ...orgStatus });
+        await useSession().refreshSession();
       }
       syncError.value = null;
       isOffline.value = false;
