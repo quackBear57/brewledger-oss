@@ -182,6 +182,7 @@
 <script setup>
 import { calculateAbv } from '../utils/abv'
 import { getIngredientTotals } from '../utils/ingredientTotals'
+import { sortIngredients } from '../utils/ingredientOrder'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RecipeRepository } from '../repositories/RecipeRepository'
@@ -223,15 +224,7 @@ const newItem = reactive({
 
 const ingredientTotals = computed(() => getIngredientTotals(form.items))
 
-const sortedItems = computed(() => form.items
-  .map((item, index) => ({ item, index }))
-  .sort((a, b) => {
-    const timeA = (a.item.addition_time || '').trim()
-    const timeB = (b.item.addition_time || '').trim()
-    if (!timeA) return timeB ? 1 : a.index - b.index
-    if (!timeB) return -1
-    return timeA.localeCompare(timeB, undefined, { numeric: true, sensitivity: 'base' }) || a.index - b.index
-  }))
+const sortedItems = computed(() => sortIngredients(form.items.map((item, index) => ({ index, addition_time: item.addition_time }))))
 
 const canCalculateTargetAbv = computed(() => {
   const og = Number(form.target_og)
