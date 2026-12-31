@@ -56,7 +56,7 @@ describe('RecipeForm', () => {
     vi.restoreAllMocks()
   })
 
-  it('calculates ABV, edits and reorders steps, edits ingredients, and sorts by addition time', async () => {
+  it('calculates ABV, edits and reorders steps, and edits ingredients', async () => {
     const wrapper = mount(RecipeForm)
     await vi.waitFor(() => expect(RecipeRepository.getItems).toHaveBeenCalled())
 
@@ -76,9 +76,9 @@ describe('RecipeForm', () => {
     await wrapper.get('[aria-label="Remove step 3"]').trigger('click')
 
     const itemTimingFields = wrapper.findAll('input[aria-label="Ingredient addition timing"]')
-    expect(itemTimingFields.map(input => input.element.value)).toEqual(['10 min', '60 min', 'Mash'])
+    expect(itemTimingFields.map(input => input.element.value)).toEqual(['60 min', 'Mash', '10 min'])
     const quantities = wrapper.findAll('input[aria-label^="Quantity for"]')
-    await quantities[0].setValue('3')
+    await quantities[2].setValue('3')
 
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => expect(RecipeRepository.update).toHaveBeenCalled())
@@ -90,23 +90,28 @@ describe('RecipeForm', () => {
     wrapper.unmount()
   })
 
-  it('sorts the ingredients once the addition timing is entered, not while typing', async () => {
+  it('keeps ingredients in the chosen order, whatever their timing says', async () => {
     const wrapper = mount(RecipeForm)
-    await vi.waitFor(() => expect(wrapper.findAll('input[aria-label="Ingredient addition timing"]')).toHaveLength(3))
     const fields = () => wrapper.findAll('input[aria-label="Ingredient addition timing"]')
+    await vi.waitFor(() => expect(fields()).toHaveLength(3))
     const timings = () => fields().map(input => input.element.value)
-    expect(timings()).toEqual(['10 min', '60 min', 'Mash'])
+    const move = (label) => wrapper.get(`[aria-label="${label}"]`).trigger('click')
+    expect(timings()).toEqual(['60 min', 'Mash', '10 min'])
 
-    const field = fields()[2]
-    field.element.value = '0'
-    await field.trigger('input')
-    expect(timings()).toEqual(['10 min', '60 min', '0'])
+    await move('Move Malt to the start')
+    expect(timings()).toEqual(['Mash', '60 min', '10 min'])
+    await move('Move Malt down')
+    expect(timings()).toEqual(['60 min', 'Mash', '10 min'])
+    await move('Move Malt to the end')
+    expect(timings()).toEqual(['60 min', '10 min', 'Mash'])
+    await move('Move Malt up')
+    await fields()[0].setValue('99 min')
+    expect(timings()).toEqual(['99 min', 'Mash', '10 min'])
+    expect(wrapper.get('[aria-label="Move Hops up"]').attributes('disabled')).toBeDefined()
 
-    field.element.value = '05 min'
-    await field.trigger('input')
-    await field.trigger('change')
-    expect(timings()).toEqual(['05 min', '10 min', '60 min'])
-
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(RecipeRepository.update).toHaveBeenCalled())
+    expect(RecipeRepository.update.mock.calls[0][2].map(i => i.addition_time)).toEqual(['99 min', 'Mash', '10 min'])
     wrapper.unmount()
   })
 })

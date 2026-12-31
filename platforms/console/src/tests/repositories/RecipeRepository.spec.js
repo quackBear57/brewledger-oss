@@ -93,10 +93,21 @@ describe('RecipeRepository', () => {
     expect(deletedItem.deleted_at).toBeDefined();
   });
 
-  it('returns ingredients by addition time, those without one last', async () => {
-    const { recipe } = await RecipeRepository.create({ name: 'IPA' }, ['Mash', '', '10 min', 'dry hop', '5 min']
+  it('returns ingredients in the order they were saved', async () => {
+    const times = ['Mash', '', '10 min', 'Dry hop', '5 min'];
+    const { recipe } = await RecipeRepository.create({ name: 'IPA' }, times
       .map(addition_time => ({ item_id: 'x', quantity: 1, unit: 'g', addition_time })));
-    expect((await RecipeRepository.getItems(recipe.id)).map(i => i.addition_time)).toEqual(['5 min', '10 min', 'dry hop', 'Mash', '']);
+    const saved = async () => (await RecipeRepository.getItems(recipe.id)).map(i => i.addition_time);
+    expect(await saved()).toEqual(times);
+
+    await RecipeRepository.update(recipe.id, {}, (await RecipeRepository.getItems(recipe.id)).reverse());
+    expect(await saved()).toEqual([...times].reverse());
+  });
+
+  it('goes by addition time for recipes saved without an order', async () => {
+    await db.recipe_items.bulkAdd(['Mash', '', '10 min', 'dry hop', '5 min']
+      .map((addition_time, i) => ({ id: `old-${i}`, recipe_id: 'old', org_id: 'test-org', addition_time })));
+    expect((await RecipeRepository.getItems('old')).map(i => i.addition_time)).toEqual(['5 min', '10 min', 'dry hop', 'Mash', '']);
   });
 
   it('should persist reactive recipe steps as plain data', async () => {

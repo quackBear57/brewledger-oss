@@ -98,29 +98,35 @@
         </div>
 
         <div v-else class="overflow-x-auto">
-          <table class="data-table w-full max-w-lg">
+          <table class="data-table w-full max-w-3xl">
             <thead>
               <tr>
                 <th>Item</th>
                 <th>Quantity</th>
                 <th>Unit</th>
                 <th>Addition</th>
-                <th class="w-16"></th>
+                <th>Order</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="entry in sortedItems" :key="entry.index" class="border-b border-neutral-200 dark:border-neutral-700">
+              <tr v-for="(item, index) in form.items" :key="index" class="border-b border-neutral-200 dark:border-neutral-700">
                 <td>
-                  <select v-model="form.items[entry.index].item_id" class="w-full min-w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100">
-                    <option v-if="!allItems.some(available => available.id === form.items[entry.index].item_id)" :value="form.items[entry.index].item_id">{{ getItemName(form.items[entry.index].item_id) }}</option>
+                  <select v-model="item.item_id" class="w-full min-w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100">
+                    <option v-if="!allItems.some(available => available.id === item.item_id)" :value="item.item_id">{{ getItemName(item.item_id) }}</option>
                     <option v-for="available in availableItems" :key="available.id" :value="available.id">{{ available.name }}</option>
                   </select>
                 </td>
-                <td><input v-model.number="form.items[entry.index].quantity" type="number" min="0" step="any" class="w-24 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" :aria-label="`Quantity for ${getItemName(form.items[entry.index].item_id)}`" /></td>
-                <td><input v-model="form.items[entry.index].unit" type="text" class="w-20 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient unit" /></td>
-                <td><input v-model.lazy="form.items[entry.index].addition_time" type="text" class="w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient addition timing" /></td>
+                <td><input v-model.number="item.quantity" type="number" min="0" step="any" class="w-24 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" :aria-label="`Quantity for ${getItemName(item.item_id)}`" /></td>
+                <td><input v-model="item.unit" type="text" class="w-20 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient unit" /></td>
+                <td><input v-model="item.addition_time" type="text" class="w-32 px-2 py-1 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100" aria-label="Ingredient addition timing" /></td>
                 <td>
-                  <button type="button" @click="removeItem(entry.index)" class="p-1 text-danger-600 dark:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded" :aria-label="`Remove ${getItemName(form.items[entry.index].item_id)}`">×</button>
+                  <div class="flex gap-1">
+                    <button type="button" @click="moveItem(index, 0)" :disabled="index === 0" class="btn btn-secondary !px-2 !py-1 disabled:opacity-40" :aria-label="`Move ${getItemName(item.item_id)} to the start`" title="Move to the start">⇤</button>
+                    <button type="button" @click="moveItem(index, index - 1)" :disabled="index === 0" class="btn btn-secondary !px-2 !py-1 disabled:opacity-40" :aria-label="`Move ${getItemName(item.item_id)} up`" title="Move up">↑</button>
+                    <button type="button" @click="moveItem(index, index + 1)" :disabled="index === form.items.length - 1" class="btn btn-secondary !px-2 !py-1 disabled:opacity-40" :aria-label="`Move ${getItemName(item.item_id)} down`" title="Move down">↓</button>
+                    <button type="button" @click="moveItem(index, form.items.length - 1)" :disabled="index === form.items.length - 1" class="btn btn-secondary !px-2 !py-1 disabled:opacity-40" :aria-label="`Move ${getItemName(item.item_id)} to the end`" title="Move to the end">⇥</button>
+                    <button type="button" @click="removeItem(index)" class="btn btn-secondary !px-2 !py-1 text-danger-600 dark:text-danger-400" :aria-label="`Remove ${getItemName(item.item_id)}`" title="Remove">×</button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -182,7 +188,6 @@
 <script setup>
 import { calculateAbv } from '../utils/abv'
 import { getIngredientTotals } from '../utils/ingredientTotals'
-import { sortIngredients } from '../utils/ingredientOrder'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RecipeRepository } from '../repositories/RecipeRepository'
@@ -223,8 +228,6 @@ const newItem = reactive({
 })
 
 const ingredientTotals = computed(() => getIngredientTotals(form.items))
-
-const sortedItems = computed(() => sortIngredients(form.items.map((item, index) => ({ index, addition_time: item.addition_time }))))
 
 const canCalculateTargetAbv = computed(() => {
   const og = Number(form.target_og)
@@ -283,6 +286,10 @@ function addItem() {
     form.items.push({ item_id: newItem.item_id, quantity: newItem.quantity, unit: newItem.unit || '', addition_time: newItem.addition_time.trim() })
     showItemModal.value = false
   }
+}
+
+function moveItem(from, to) {
+  form.items.splice(to, 0, ...form.items.splice(from, 1))
 }
 
 function removeItem(index) {
